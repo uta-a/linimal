@@ -137,6 +137,7 @@ internal data class PreviewMenuCallerShape(
     val itemRegister: Int,
     val composerType: String,
     val composerRegister: Int,
+    val isCallbackBased: Boolean = false,
 )
 
 /** メニュー composable から取り出した、行を描くための参照一式。 */
@@ -252,7 +253,11 @@ val readWithoutReceiptPreviewMenuPatch = bytecodePatch(
             return@execute
         }
 
-        val chatIdAccess = resolvePreviewChatIdAccess(callerShape.itemType) ?: run {
+        val chatIdAccess = resolvePreviewChatIdAccess(
+            itemType = callerShape.itemType,
+            isCallbackBased = callerShape.isCallbackBased,
+            resolveClass = { type -> classDefByOrNull(type) },
+        ) ?: run {
             unsafe("ReadWithoutReceiptPreviewMenuChatIdFieldNotUnique")
             return@execute
         }
@@ -480,6 +485,7 @@ internal fun previewMenuCallerShape(caller: Method, menu: MethodReference): Prev
         itemRegister = itemRegister,
         composerType = startReference.returnType,
         composerRegister = composerRegister,
+        isCallbackBased = firstParamType == menuItemsType,
     )
 }
 
@@ -632,30 +638,34 @@ private fun addPreviewLabelInvoke(labelClass: MutableClass, menu: PreviewMenuSha
     labelClass.addPreviewMethod(method)
 }
 
-/**
- * 行を 1 つ描く static メソッドを extension のクラスへ追加します。
- *
- * <p>行を出す経路と出さない経路の両方で group を発行し、Compose の slot 構造を recomposition の
- * たびに一定へ保ちます。group の開始と終了はメニュー composable と同じ Composer 実体型の呼び出しです。</p>
- */
-private sealed interface PreviewChatIdAccess {
+/** プレビューメニュー描画メソッドがトーク ID を取り出す経路。 */
+internal sealed interface PreviewChatIdAccess {
     data class DirectField(val chatIdField: FieldReference) : PreviewChatIdAccess
 
     data class ViaCallbackActivity(
-        val receiverField: FieldReference,
+        val receiverGetter: MethodReference,
         val activityType: String,
         val itemGetter: MethodReference,
         val chatIdField: FieldReference,
     ) : PreviewChatIdAccess
 }
 
-private fun app.morphe.patcher.patch.BytecodePatchContext.resolvePreviewChatIdAccess(
+/**
+ * プレビューメニュー呼び出し側から渡されるオブジェクトから、トーク ID 文字列を取り出す経路を導出します。
+ * 注入先が別パッケージの extension クラスになるため、参照するクラス・メソッド・フィールドすべてが
+ * `public` であることを確認します。
+ */
+internal fun resolvePreviewChatIdAccess(
     itemType: String,
+    isCallbackBased: Boolean,
+    resolveClass: (String) -> ClassDef?,
 ): PreviewChatIdAccess? {
-    val itemClass = classDefByOrNull(itemType) ?: return null
-    chatIdField(itemClass)?.let { return PreviewChatIdAccess.DirectField(it) }
+    val itemClass = resolveClass(itemType) ?: return null
+    if (!isCallbackBased) {
+        return chatIdField(itemClass)?.let { PreviewChatIdAccess.DirectField(it) }
+    }
 
-    // 26.19.2 経路: ChatHistoryPreviewActivity の FunctionReference から receiver → Activity → Parcelable chat item → chatId。
+    // 26.19.2 経路: ChatHistoryPreviewActivity の FunctionReference から getBoundReceiver() → Activity → Parcelable chat item → chatId。
     val invoke = itemClass.methods.singleOrNull {
         it.name == "invoke" && it.returnType == OBJECT &&
             it.parameterTypes.map(CharSequence::toString) == listOf(OBJECT)
@@ -681,7 +691,11 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.resolvePreviewChatIdAc
     }.singleOrNull() ?: return null
 
     val (receiverField, activityType) = receiverPair
-    val activityClass = classDefByOrNull(activityType) ?: return null
+    val receiverGetter = findPublicBoundReceiverGetter(receiverField.definingClass, resolveClass) ?: return null
+    val activityClass = resolveClass(activityType) ?: return null
+    if (!AccessFlags.PUBLIC.isSet(activityClass.accessFlags)) {
+        return null
+    }
     val parcelableGetters = activityClass.methods.mapNotNull { method ->
         if (
             AccessFlags.STATIC.isSet(method.accessFlags) ||
@@ -691,8 +705,11 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.resolvePreviewChatIdAc
         ) {
             return@mapNotNull null
         }
-        val returnClass = classDefByOrNull(method.returnType) ?: return@mapNotNull null
-        if (!returnClass.interfaces.contains("Landroid/os/Parcelable;")) {
+        val returnClass = resolveClass(method.returnType) ?: return@mapNotNull null
+        if (
+            !AccessFlags.PUBLIC.isSet(returnClass.accessFlags) ||
+            !returnClass.interfaces.contains("Landroid/os/Parcelable;")
+        ) {
             return@mapNotNull null
         }
         val field = chatIdField(returnClass) ?: return@mapNotNull null
@@ -700,13 +717,78 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.resolvePreviewChatIdAc
     }
     val (itemGetter, chatIdField) = parcelableGetters.singleOrNull() ?: return null
     return PreviewChatIdAccess.ViaCallbackActivity(
-        receiverField = receiverField,
+        receiverGetter = receiverGetter,
         activityType = activityType,
         itemGetter = itemGetter,
         chatIdField = chatIdField,
     )
 }
 
+/**
+ * `receiver` フィールド自体は protected のため、定義クラスまたは上位クラスの public な
+ * `getBoundReceiver()Ljava/lang/Object;` を辿って返します。
+ */
+private fun findPublicBoundReceiverGetter(
+    startType: String,
+    resolveClass: (String) -> ClassDef?,
+): MethodReference? {
+    var currentType: String? = startType
+    val visited = mutableSetOf<String>()
+    while (currentType != null && visited.add(currentType)) {
+        val currentClass = resolveClass(currentType) ?: return null
+        val getter = currentClass.methods.singleOrNull { method ->
+            AccessFlags.PUBLIC.isSet(method.accessFlags) &&
+                !AccessFlags.STATIC.isSet(method.accessFlags) &&
+                method.name == "getBoundReceiver" &&
+                method.parameterTypes.isEmpty() &&
+                method.returnType == OBJECT
+        }
+        if (getter != null) {
+            return getter.takeIf { AccessFlags.PUBLIC.isSet(currentClass.accessFlags) }
+        }
+        currentType = currentClass.superclass
+    }
+    return null
+}
+
+/** `p0` からトーク ID（`v5`）を取り出す smali 命令列を生成します。 */
+internal fun buildPreviewChatIdExtractSmali(
+    itemType: String,
+    chatIdAccess: PreviewChatIdAccess,
+): String = when (chatIdAccess) {
+    is PreviewChatIdAccess.DirectField -> """
+        const/4 v5, 0x0
+        instance-of v0, p0, $itemType
+        if-eqz v0, :rwrPreviewRowNoChat
+        check-cast p0, $itemType
+        iget-object v5, p0, ${chatIdAccess.chatIdField.smali()}
+        :rwrPreviewRowNoChat
+    """.trimIndent()
+
+    is PreviewChatIdAccess.ViaCallbackActivity -> """
+        const/4 v5, 0x0
+        instance-of v0, p0, ${chatIdAccess.receiverGetter.definingClass}
+        if-eqz v0, :rwrPreviewRowNoChat
+        check-cast p0, ${chatIdAccess.receiverGetter.definingClass}
+        invoke-virtual { p0 }, ${chatIdAccess.receiverGetter.smali()}
+        move-result-object v0
+        instance-of v1, v0, ${chatIdAccess.activityType}
+        if-eqz v1, :rwrPreviewRowNoChat
+        check-cast v0, ${chatIdAccess.activityType}
+        invoke-virtual { v0 }, ${chatIdAccess.itemGetter.smali()}
+        move-result-object v0
+        if-eqz v0, :rwrPreviewRowNoChat
+        iget-object v5, v0, ${chatIdAccess.chatIdField.smali()}
+        :rwrPreviewRowNoChat
+    """.trimIndent()
+}
+
+/**
+ * 行を 1 つ描く static メソッドを extension のクラスへ追加します。
+ *
+ * <p>行を出す経路と出さない経路の両方で group を発行し、Compose の slot 構造を recomposition の
+ * たびに一定へ保ちます。group の開始と終了はメニュー composable と同じ Composer 実体型の呼び出しです。</p>
+ */
 private fun addPreviewRenderMethod(
     rowClass: MutableClass,
     menu: PreviewMenuShape,
@@ -722,32 +804,7 @@ private fun addPreviewRenderMethod(
         registerCount = PREVIEW_RENDER_REGISTER_COUNT,
         returnsObject = false,
     )
-    val extractChatIdSmali = when (chatIdAccess) {
-        is PreviewChatIdAccess.DirectField -> """
-            const/4 v5, 0x0
-            instance-of v0, p0, ${caller.itemType}
-            if-eqz v0, :rwrPreviewRowNoChat
-            check-cast p0, ${caller.itemType}
-            iget-object v5, p0, ${chatIdAccess.chatIdField.smali()}
-            :rwrPreviewRowNoChat
-        """.trimIndent()
-
-        is PreviewChatIdAccess.ViaCallbackActivity -> """
-            const/4 v5, 0x0
-            instance-of v0, p0, ${caller.itemType}
-            if-eqz v0, :rwrPreviewRowNoChat
-            check-cast p0, ${caller.itemType}
-            iget-object v0, p0, ${chatIdAccess.receiverField.smali()}
-            instance-of v1, v0, ${chatIdAccess.activityType}
-            if-eqz v1, :rwrPreviewRowNoChat
-            check-cast v0, ${chatIdAccess.activityType}
-            invoke-virtual { v0 }, ${chatIdAccess.itemGetter.smali()}
-            move-result-object v0
-            if-eqz v0, :rwrPreviewRowNoChat
-            iget-object v5, v0, ${chatIdAccess.chatIdField.smali()}
-            :rwrPreviewRowNoChat
-        """.trimIndent()
-    }
+    val extractChatIdSmali = buildPreviewChatIdExtractSmali(caller.itemType, chatIdAccess)
     method.addInstructionsWithLabels(
         0,
         """
