@@ -15,6 +15,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+import dev.utaa.linimal.patches.core.LinimalResourceIds
 import dev.utaa.linimal.patches.features.ads.homeTopAdPatch
 import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
@@ -23,18 +24,18 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
 
-private const val HOME_AGENT_ICON = 0x7f080b92
-private const val HOME_AGENT_ACCESSIBILITY_LABEL = 0x7f15006c
+private const val HOME_AGENT_ICON_NAME = "home26_navi_top_agent"
+private const val HOME_AGENT_ACCESSIBILITY_LABEL_NAME = "access_agenti"
 private const val HOME_HEADER_HOOK =
     "Ldev/utaa/linimal/extension/features/agenti/AgentIHomeHeaderHooks;->adjustVisibility(Z)Z"
 
 /** Agent i icon の drawable、accessibility label、Compose icon call を組み合わせた resource anchor。 */
-private val homeAgentIconFingerprint = Fingerprint(
+private fun homeAgentIconFingerprint(iconId: Int, accessibilityLabelId: Int) = Fingerprint(
     returnType = "Ljava/lang/Object;",
     parameters = listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;"),
     filters = listOf(
-        literal(HOME_AGENT_ACCESSIBILITY_LABEL),
-        literal(HOME_AGENT_ICON),
+        literal(accessibilityLabelId),
+        literal(iconId),
         methodCall(
             definingClass = "Lfm2/n;",
             name = "b",
@@ -101,7 +102,14 @@ val agentIHomeHeaderPatch = bytecodePatch(
     dependsOn(homeTopAdPatch)
 
     execute {
-        val iconMatches = homeAgentIconFingerprint.matchAllOrNull().orEmpty()
+        val iconId = LinimalResourceIds.drawable(HOME_AGENT_ICON_NAME)
+        val accessibilityLabelId = LinimalResourceIds.string(HOME_AGENT_ACCESSIBILITY_LABEL_NAME)
+        if (iconId == null || accessibilityLabelId == null) {
+            recordHomeHeaderUnapplied(0, "AgentIHomeHeaderResourceNotFound")
+            return@execute
+        }
+
+        val iconMatches = homeAgentIconFingerprint(iconId, accessibilityLabelId).matchAllOrNull().orEmpty()
         if (iconMatches.size != 1) {
             recordHomeHeaderUnapplied(iconMatches.size, "AgentIHomeHeaderIconNotUnique")
             return@execute

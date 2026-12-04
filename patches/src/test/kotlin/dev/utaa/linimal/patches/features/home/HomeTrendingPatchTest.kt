@@ -27,6 +27,8 @@ class HomeTrendingPatchTest {
             isMatomeModuleRendererSignature(
                 renderer("Ljava/lang/String;", MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "I"),
                 MATOME_PAYLOAD,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // 同じ形の別 module（Carousel など）は view data の型が違うため対象にしません。
@@ -34,22 +36,33 @@ class HomeTrendingPatchTest {
             isMatomeModuleRendererSignature(
                 renderer("Ljava/lang/String;", "Lexample/home/Carousel;", "Lsg2/h;", "Lj3/r;", "I"),
                 MATOME_PAYLOAD,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // 話題枠の compose body は 5 引数版だけです。引数の数や並びが違うものは対象にしません。
         assertFalse(
-            isMatomeModuleRendererSignature(renderer(MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "I"), MATOME_PAYLOAD),
+            isMatomeModuleRendererSignature(
+                renderer(MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "I"),
+                MATOME_PAYLOAD,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
+            ),
         )
         assertFalse(
             isMatomeModuleRendererSignature(
                 renderer("Ljava/lang/String;", MATOME_PAYLOAD, MATOME_PAYLOAD, "Lj3/r;", "I"),
                 MATOME_PAYLOAD,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isMatomeModuleRendererSignature(
                 renderer("Ljava/lang/String;", MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "J"),
                 MATOME_PAYLOAD,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
     }
@@ -72,41 +85,61 @@ class HomeTrendingPatchTest {
 
     @Test
     fun `should execute branch is the injection point`() {
-        val gate = homeTrendingModuleGateShape(moduleBody(shouldExecuteRegister = 5), hasTryBlocks = false)
+        val gate = homeTrendingModuleGateShape(
+            moduleBody(shouldExecuteRegister = 5),
+            hasTryBlocks = false,
+            compose = SAMPLE_COMPOSE,
+        )
         assertEquals(HomeTrendingModuleGate(branchIndex = 2, shouldExecuteRegister = 5), gate)
     }
 
     @Test
     fun `a register the restore constant cannot address is rejected`() {
         // const/4 は 4bit register しか取れないため、v16 以降は注入できません。
-        assertNull(homeTrendingModuleGateShape(moduleBody(shouldExecuteRegister = 16), hasTryBlocks = false))
+        assertNull(
+            homeTrendingModuleGateShape(
+                moduleBody(shouldExecuteRegister = 16),
+                hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
     }
 
     @Test
     fun `try blocks and an ambiguous or missing skip path are rejected`() {
-        assertNull(homeTrendingModuleGateShape(moduleBody(shouldExecuteRegister = 5), hasTryBlocks = true))
+        assertNull(
+            homeTrendingModuleGateShape(
+                moduleBody(shouldExecuteRegister = 5),
+                hasTryBlocks = true,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
         assertNull(
             homeTrendingModuleGateShape(
                 moduleBody(shouldExecuteRegister = 5, skipToGroupEndCount = 0),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeTrendingModuleGateShape(
                 moduleBody(shouldExecuteRegister = 5, skipToGroupEndCount = 2),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeTrendingModuleGateShape(
                 moduleBody(shouldExecuteRegister = 5, endRestartGroupCount = 0),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeTrendingModuleGateShape(
                 moduleBody(shouldExecuteRegister = 5, shouldExecuteCount = 2),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
     }
@@ -116,12 +149,12 @@ class HomeTrendingPatchTest {
         val instructions = moduleBody(shouldExecuteRegister = 5).toMutableList()
         // move-result を欠く実装は、判定結果の register を確定できないため対象外です。
         instructions.removeAt(1)
-        assertNull(homeTrendingModuleGateShape(instructions, hasTryBlocks = false))
+        assertNull(homeTrendingModuleGateShape(instructions, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
 
         val otherRegister = moduleBody(shouldExecuteRegister = 5).toMutableList()
         // 分岐が判定結果ではない register を見ている実装も対象外です。
         otherRegister[2] = ImmutableInstruction21t(Opcode.IF_EQZ, 6, 3)
-        assertNull(homeTrendingModuleGateShape(otherRegister, hasTryBlocks = false))
+        assertNull(homeTrendingModuleGateShape(otherRegister, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
     }
 
     @Test
@@ -130,7 +163,7 @@ class HomeTrendingPatchTest {
         val instructions = moduleBody(shouldExecuteRegister = 5).toMutableList()
         // shouldExecute(3) + move-result(1) = 4 code units 先の if-eqz を指す分岐を先頭へ足します。
         instructions.add(0, ImmutableInstruction21t(Opcode.IF_EQZ, 1, 6))
-        assertNull(homeTrendingModuleGateShape(instructions, hasTryBlocks = false))
+        assertNull(homeTrendingModuleGateShape(instructions, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
     }
 
     private fun renderer(vararg parameters: String): Method = ImmutableMethod(

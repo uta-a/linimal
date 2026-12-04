@@ -16,6 +16,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import dev.utaa.linimal.patches.core.LinimalResourceIds
 import dev.utaa.linimal.patches.features.lineai.lineAiEntryPatch
 import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
@@ -32,8 +33,10 @@ private const val RECOMMENDATION_HOOK =
 /** 注入する `iput-object` の receiver。命令 0 の `move-object/from16` が `this` をここへ置きます。 */
 private const val THIS_REGISTER = 0
 
+private const val RECOMMENDATION_PLACEMENT_ID_NAME = "home_tab_contents_recommendation_placement"
+
 /** recommendation placement ViewHolder の layout resource と superclass を組み合わせた class anchor。 */
-private val recommendationViewHolderClassFingerprint = Fingerprint(
+private fun recommendationViewHolderClassFingerprint(placementId: Int) = Fingerprint(
     name = "<init>",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     returnType = "V",
@@ -44,7 +47,7 @@ private val recommendationViewHolderClassFingerprint = Fingerprint(
         "Lti8/f;",
     ),
     filters = listOf(
-        literal(0x7f0b11ad), // home_tab_contents_recommendation_placement
+        literal(placementId),
         methodCall(
             definingClass = "Landroid/view/View;",
             name = "findViewById",
@@ -61,8 +64,8 @@ private val recommendationViewHolderClassFingerprint = Fingerprint(
  * equality short-circuit → tracker cleanup → removeAllViews → model list iteration の binder。
  * field 名は使わず、cache field reference は matched instruction から動的に取得します。
  */
-private val recommendationBindFingerprint = Fingerprint(
-    classFingerprint = recommendationViewHolderClassFingerprint,
+private fun recommendationBindFingerprint(placementId: Int) = Fingerprint(
+    classFingerprint = recommendationViewHolderClassFingerprint(placementId),
     returnType = "V",
     parameters = listOf("Lsg2/l;"),
     filters = listOf(
@@ -106,7 +109,18 @@ val homeContentsRecommendationPatch = bytecodePatch(
     dependsOn(lineAiEntryPatch)
 
     execute {
-        val matches = runCatching { recommendationBindFingerprint.matchAllOrNull() }.getOrNull().orEmpty()
+        val placementId = LinimalResourceIds.id(RECOMMENDATION_PLACEMENT_ID_NAME)
+        if (placementId == null) {
+            recordFeatureStatus(
+                listOf(PatchId.HOME_CONTENTS_RECOMMENDATION),
+                expectedTargetCount = 1,
+                actualTargetCount = 0,
+                reason = "HomeRecommendationResourceNotFound",
+            )
+            return@execute
+        }
+
+        val matches = runCatching { recommendationBindFingerprint(placementId).matchAllOrNull() }.getOrNull().orEmpty()
         if (matches.size != 1) {
             recordFeatureStatus(
                 listOf(PatchId.HOME_CONTENTS_RECOMMENDATION),

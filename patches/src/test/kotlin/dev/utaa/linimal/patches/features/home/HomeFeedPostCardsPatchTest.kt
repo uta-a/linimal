@@ -26,6 +26,8 @@ class HomeFeedPostCardsPatchTest {
             isModuleRendererSignature(
                 signatureMethod("Ljava/lang/String;", payload, "Lsg2/h;", "Lj3/r;", "I"),
                 payload,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // 同じ形の別 module は view data の型が違うため対象にしません。
@@ -33,13 +35,24 @@ class HomeFeedPostCardsPatchTest {
             isModuleRendererSignature(
                 signatureMethod("Ljava/lang/String;", "Lexample/home/Other;", "Lsg2/h;", "Lj3/r;", "I"),
                 payload,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
-        assertFalse(isModuleRendererSignature(signatureMethod(payload, "Lsg2/h;", "Lj3/r;", "I"), payload))
+        assertFalse(
+            isModuleRendererSignature(
+                signatureMethod(payload, "Lsg2/h;", "Lj3/r;", "I"),
+                payload,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
+            ),
+        )
         assertFalse(
             isModuleRendererSignature(
                 signatureMethod("Ljava/lang/String;", payload, "Lexample/home/Other;", "Lj3/r;", "I"),
                 payload,
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
     }
@@ -64,29 +77,47 @@ class HomeFeedPostCardsPatchTest {
 
     @Test
     fun `should execute branch is the injection point`() {
-        val gate = homeFeedPostModuleGateShape(renderer(shouldExecuteRegister = 12), hasTryBlocks = false)
+        val gate = homeFeedPostModuleGateShape(
+            renderer(shouldExecuteRegister = 12),
+            hasTryBlocks = false,
+            compose = SAMPLE_COMPOSE,
+        )
         assertEquals(HomeFeedPostModuleGate(branchIndex = 2, shouldExecuteRegister = 12), gate)
     }
 
     @Test
     fun `a register the restore constant cannot address is rejected`() {
         // const/4 は 4bit register しか取れないため、v16 以降は注入できません。
-        assertNull(homeFeedPostModuleGateShape(renderer(shouldExecuteRegister = 16), hasTryBlocks = false))
+        assertNull(
+            homeFeedPostModuleGateShape(
+                renderer(shouldExecuteRegister = 16),
+                hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
     }
 
     @Test
     fun `try blocks and a missing skip path are rejected`() {
-        assertNull(homeFeedPostModuleGateShape(renderer(shouldExecuteRegister = 12), hasTryBlocks = true))
+        assertNull(
+            homeFeedPostModuleGateShape(
+                renderer(shouldExecuteRegister = 12),
+                hasTryBlocks = true,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
         assertNull(
             homeFeedPostModuleGateShape(
                 renderer(shouldExecuteRegister = 12, skipToGroupEndCount = 0),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeFeedPostModuleGateShape(
                 renderer(shouldExecuteRegister = 12, skipToGroupEndCount = 2),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
     }
@@ -97,7 +128,7 @@ class HomeFeedPostCardsPatchTest {
         val instructions = renderer(shouldExecuteRegister = 12).toMutableList()
         // shouldExecute(3) + move-result(1) = 4 code units 先の if-eqz を指す分岐を先頭へ足します。
         instructions.add(0, ImmutableInstruction21t(Opcode.IF_EQZ, 1, 6))
-        assertNull(homeFeedPostModuleGateShape(instructions, hasTryBlocks = false))
+        assertNull(homeFeedPostModuleGateShape(instructions, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
     }
 
     private fun signatureMethod(vararg parameters: String): Method = ImmutableMethod(

@@ -13,6 +13,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import dev.utaa.linimal.patches.core.LinimalResourceIds
 import dev.utaa.linimal.patches.features.navigation.mainTabsPatch
 import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
@@ -31,34 +32,16 @@ private val chatMenuPatchIds = listOf(
     PatchId.CHAT_MENU_LINE_PAY,
 )
 
-/** それぞれの concrete item class を resource literal と enum anchor から先に特定します。 */
-private val calendarItemClassFingerprint =
-    chatMenuItemClassFingerprint(0x7f15192d) // line_calendar_plusmenu_calendar
-private val giftItemClassFingerprint =
-    chatMenuItemClassFingerprint(0x7f150df5) // chathistory_attach_dialog_label_giftshop
-private val payItemClassFingerprint =
-    chatMenuItemClassFingerprint(0x7f150dff) // chathistory_attach_dialog_label_select_linepay
+private const val CALENDAR_LABEL_NAME = "line_calendar_plusmenu_calendar"
+private const val GIFT_LABEL_NAME = "chathistory_attach_dialog_label_giftshop"
+private const val PAY_LABEL_NAME = "chathistory_attach_dialog_label_select_linepay"
+private const val CALENDAR_ICON_NAME = "chat_ui_context_calendar"
+private const val GIFT_ICON_NAME = "chat_ui_plus_gift"
 
 private fun chatMenuItemClassFingerprint(labelResource: Int) = Fingerprint(
     returnType = "Ljava/lang/String;",
     parameters = listOf(RESOURCES),
     filters = listOf(literal(labelResource)),
-)
-
-private val calendarConstructorFingerprint = chatMenuItemConstructorFingerprint(
-    calendarItemClassFingerprint,
-    "CALENDAR",
-    0x7f080638, // chat_ui_context_calendar
-)
-private val giftConstructorFingerprint = chatMenuItemConstructorFingerprint(
-    giftItemClassFingerprint,
-    "GIFT",
-    0x7f080707, // chat_ui_plus_gift
-)
-private val payConstructorFingerprint = chatMenuItemConstructorFingerprint(
-    payItemClassFingerprint,
-    "PAY",
-    null,
 )
 
 private fun chatMenuItemConstructorFingerprint(
@@ -112,9 +95,43 @@ val chatPlusMenuPatch = bytecodePatch(
     dependsOn(mainTabsPatch)
 
     execute {
-        val calendarConstructors = runCatching { calendarConstructorFingerprint.matchAllOrNull() }.getOrNull().orEmpty()
-        val giftConstructors = runCatching { giftConstructorFingerprint.matchAllOrNull() }.getOrNull().orEmpty()
-        val payConstructors = runCatching { payConstructorFingerprint.matchAllOrNull() }.getOrNull().orEmpty()
+        val calendarLabelId = LinimalResourceIds.string(CALENDAR_LABEL_NAME)
+        val giftLabelId = LinimalResourceIds.string(GIFT_LABEL_NAME)
+        val payLabelId = LinimalResourceIds.string(PAY_LABEL_NAME)
+        val calendarIconId = LinimalResourceIds.drawable(CALENDAR_ICON_NAME)
+        val giftIconId = LinimalResourceIds.drawable(GIFT_ICON_NAME)
+        if (
+            calendarLabelId == null ||
+            giftLabelId == null ||
+            payLabelId == null ||
+            calendarIconId == null ||
+            giftIconId == null
+        ) {
+            recordUnappliedFeatureStatus(chatMenuPatchIds, 3, 0, "ChatPlusMenuResourceNotFound")
+            return@execute
+        }
+
+        val calendarConstructors = runCatching {
+            chatMenuItemConstructorFingerprint(
+                chatMenuItemClassFingerprint(calendarLabelId),
+                "CALENDAR",
+                calendarIconId,
+            ).matchAllOrNull()
+        }.getOrNull().orEmpty()
+        val giftConstructors = runCatching {
+            chatMenuItemConstructorFingerprint(
+                chatMenuItemClassFingerprint(giftLabelId),
+                "GIFT",
+                giftIconId,
+            ).matchAllOrNull()
+        }.getOrNull().orEmpty()
+        val payConstructors = runCatching {
+            chatMenuItemConstructorFingerprint(
+                chatMenuItemClassFingerprint(payLabelId),
+                "PAY",
+                null,
+            ).matchAllOrNull()
+        }.getOrNull().orEmpty()
         if (
             calendarConstructors.size != 1 ||
             giftConstructors.size != 1 ||

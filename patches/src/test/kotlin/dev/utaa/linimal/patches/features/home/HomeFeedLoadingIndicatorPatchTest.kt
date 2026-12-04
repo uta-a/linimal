@@ -32,18 +32,24 @@ class HomeFeedLoadingIndicatorPatchTest {
         assertTrue(
             isLdsSpinnerSignature(
                 renderer(listOf("Lexample/Size;", "Lb4/j;", "Z", "Lj3/r;", "I", "I")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // Material3 の確定進捗版はこの並びではありません。取り違えると実機で何も起きません。
         assertFalse(
             isLdsSpinnerSignature(
                 renderer(listOf("Lvb8/a;", "Lb4/j;", "J", "J", "I", "F", "Lvb8/l;", "Lj3/r;", "I")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // Modifier / Boolean / Composer の位置が違えば対象外です。
         assertFalse(
             isLdsSpinnerSignature(
                 renderer(listOf("Lexample/Size;", "Z", "Lb4/j;", "Lj3/r;", "I", "I")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
             ),
         )
     }
@@ -51,10 +57,34 @@ class HomeFeedLoadingIndicatorPatchTest {
     @Test
     fun `only the loading renderer signature is accepted`() {
         // 読み込み表示の renderer は view data を持たず、Modifier と Composer と $$changed だけを取ります。
-        assertTrue(isLoadingIndicatorRendererSignature(renderer(listOf("Lb4/j;", "Lj3/r;", "I"))))
-        assertFalse(isLoadingIndicatorRendererSignature(renderer(listOf("I", "Lj3/r;"))))
-        assertFalse(isLoadingIndicatorRendererSignature(renderer(listOf("Lb4/j;", "Lj3/r;"))))
-        assertFalse(isLoadingIndicatorRendererSignature(renderer(listOf("Lb4/j;", "Lj3/r;", "I", "I"))))
+        assertTrue(
+            isLoadingIndicatorRendererSignature(
+                renderer(listOf("Lb4/j;", "Lj3/r;", "I")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
+            ),
+        )
+        assertFalse(
+            isLoadingIndicatorRendererSignature(
+                renderer(listOf("I", "Lj3/r;")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
+            ),
+        )
+        assertFalse(
+            isLoadingIndicatorRendererSignature(
+                renderer(listOf("Lb4/j;", "Lj3/r;")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
+            ),
+        )
+        assertFalse(
+            isLoadingIndicatorRendererSignature(
+                renderer(listOf("Lb4/j;", "Lj3/r;", "I", "I")),
+                SAMPLE_COMPOSE.modifier,
+                SAMPLE_COMPOSE.composer,
+            ),
+        )
     }
 
     @Test
@@ -77,29 +107,47 @@ class HomeFeedLoadingIndicatorPatchTest {
 
     @Test
     fun `should execute branch is the injection point`() {
-        val gate = homeFeedLoadingIndicatorGateShape(gateBody(shouldExecuteRegister = 1), hasTryBlocks = false)
+        val gate = homeFeedLoadingIndicatorGateShape(
+            gateBody(shouldExecuteRegister = 1),
+            hasTryBlocks = false,
+            compose = SAMPLE_COMPOSE,
+        )
         assertEquals(HomeFeedLoadingIndicatorGate(branchIndex = 2, shouldExecuteRegister = 1), gate)
     }
 
     @Test
     fun `a register the restore constant cannot address is rejected`() {
         // const/4 は 4bit register しか取れないため、v16 以降は注入できません。
-        assertNull(homeFeedLoadingIndicatorGateShape(gateBody(shouldExecuteRegister = 16), hasTryBlocks = false))
+        assertNull(
+            homeFeedLoadingIndicatorGateShape(
+                gateBody(shouldExecuteRegister = 16),
+                hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
     }
 
     @Test
     fun `try blocks and a missing skip path are rejected`() {
-        assertNull(homeFeedLoadingIndicatorGateShape(gateBody(shouldExecuteRegister = 1), hasTryBlocks = true))
+        assertNull(
+            homeFeedLoadingIndicatorGateShape(
+                gateBody(shouldExecuteRegister = 1),
+                hasTryBlocks = true,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
         assertNull(
             homeFeedLoadingIndicatorGateShape(
                 gateBody(shouldExecuteRegister = 1, skipToGroupEndCount = 0),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeFeedLoadingIndicatorGateShape(
                 gateBody(shouldExecuteRegister = 1, skipToGroupEndCount = 2),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
     }
@@ -110,7 +158,7 @@ class HomeFeedLoadingIndicatorPatchTest {
         val instructions = gateBody(shouldExecuteRegister = 1).toMutableList()
         // shouldExecute(3) + move-result(1) = 4 code units 先の if-eqz を指す分岐を先頭へ足します。
         instructions.add(0, ImmutableInstruction21t(Opcode.IF_EQZ, 1, 6))
-        assertNull(homeFeedLoadingIndicatorGateShape(instructions, hasTryBlocks = false))
+        assertNull(homeFeedLoadingIndicatorGateShape(instructions, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
     }
 
     private fun renderer(parameters: List<String>) = ImmutableMethod(

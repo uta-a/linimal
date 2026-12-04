@@ -100,6 +100,14 @@ class DescriptorContractTest(unittest.TestCase):
             ("V3.0", 24, 32, "e682fe0bcd60907dfed515e0b8a4de03aa1c281d111a07833986602b6098afd2"),
         })
 
+    def test_default_paths_discovers_the_single_reference_descriptor(self) -> None:
+        apkm_path, descriptor_path = preflight.default_paths(ROOT)
+        self.assertEqual(descriptor_path, ROOT / "reference" / "line-26.16.0-arm64-v8a.json")
+        self.assertEqual(
+            apkm_path.name,
+            "jp.naver.line.android_26.16.0-261600106_2arch_6dpi_27e24416bed2114af71681c9f1fc7b86_apkmirror.com.apkm",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

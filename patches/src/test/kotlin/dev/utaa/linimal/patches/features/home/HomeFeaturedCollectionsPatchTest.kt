@@ -47,20 +47,30 @@ class HomeFeaturedCollectionsPatchTest {
         assertTrue(
             isFeaturedCollectionsRendererSignature(
                 renderer(listOf("Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;", "I")),
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         // 投稿カード module のように view data の前に module id を取るものは対象外です。
         assertFalse(
             isFeaturedCollectionsRendererSignature(
                 renderer(listOf("Ljava/lang/String;", "Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;", "I")),
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
-            isFeaturedCollectionsRendererSignature(renderer(listOf("Z", "Lsg2/h;", "Lj3/r;", "I"))),
+            isFeaturedCollectionsRendererSignature(
+                renderer(listOf("Z", "Lsg2/h;", "Lj3/r;", "I")),
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
+            ),
         )
         assertFalse(
             isFeaturedCollectionsRendererSignature(
                 renderer(listOf("Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;")),
+                SAMPLE_FEED_MODULE_STATE,
+                SAMPLE_COMPOSE.composer,
             ),
         )
     }
@@ -105,29 +115,47 @@ class HomeFeaturedCollectionsPatchTest {
 
     @Test
     fun `should execute branch is the injection point`() {
-        val gate = homeFeaturedCollectionsGateShape(gateBody(shouldExecuteRegister = 1), hasTryBlocks = false)
+        val gate = homeFeaturedCollectionsGateShape(
+            gateBody(shouldExecuteRegister = 1),
+            hasTryBlocks = false,
+            compose = SAMPLE_COMPOSE,
+        )
         assertEquals(HomeFeaturedCollectionsGate(branchIndex = 2, shouldExecuteRegister = 1), gate)
     }
 
     @Test
     fun `a register the restore constant cannot address is rejected`() {
         // const/4 は 4bit register しか取れないため、v16 以降は注入できません。
-        assertNull(homeFeaturedCollectionsGateShape(gateBody(shouldExecuteRegister = 16), hasTryBlocks = false))
+        assertNull(
+            homeFeaturedCollectionsGateShape(
+                gateBody(shouldExecuteRegister = 16),
+                hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
     }
 
     @Test
     fun `try blocks and a missing skip path are rejected`() {
-        assertNull(homeFeaturedCollectionsGateShape(gateBody(shouldExecuteRegister = 1), hasTryBlocks = true))
+        assertNull(
+            homeFeaturedCollectionsGateShape(
+                gateBody(shouldExecuteRegister = 1),
+                hasTryBlocks = true,
+                compose = SAMPLE_COMPOSE,
+            ),
+        )
         assertNull(
             homeFeaturedCollectionsGateShape(
                 gateBody(shouldExecuteRegister = 1, skipToGroupEndCount = 0),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
         assertNull(
             homeFeaturedCollectionsGateShape(
                 gateBody(shouldExecuteRegister = 1, skipToGroupEndCount = 2),
                 hasTryBlocks = false,
+                compose = SAMPLE_COMPOSE,
             ),
         )
     }
@@ -138,7 +166,7 @@ class HomeFeaturedCollectionsPatchTest {
         val instructions = gateBody(shouldExecuteRegister = 1).toMutableList()
         // shouldExecute(3) + move-result(1) = 4 code units 先の if-eqz を指す分岐を先頭へ足します。
         instructions.add(0, ImmutableInstruction21t(Opcode.IF_EQZ, 1, 6))
-        assertNull(homeFeaturedCollectionsGateShape(instructions, hasTryBlocks = false))
+        assertNull(homeFeaturedCollectionsGateShape(instructions, hasTryBlocks = false, compose = SAMPLE_COMPOSE))
     }
 
     private fun renderer(

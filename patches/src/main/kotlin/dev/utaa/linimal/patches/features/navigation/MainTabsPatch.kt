@@ -28,6 +28,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference
+import dev.utaa.linimal.patches.core.LinimalResourceIds
 import dev.utaa.linimal.patches.features.premium.premiumUnsendPromotionPatch
 import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
@@ -90,29 +91,43 @@ private val VISIBLE_TAB_HOOK = ImmutableMethodReference(
  * 下部ボタンの descriptor enum（26.16.0 では `ng8.e`）。
  *
  * <p>難読化された class 名には依存せず、`<clinit>` が読む enum 要素の名前と、各ボタンの resource ID
- * （`bnb_timeline` など）の並びで特定します。</p>
+ * （`bnb_news` など）の並びで特定します。`bnb_timeline` は VOOM 終了後に削除される版もあるため、
+ * `public.xml` に存在する場合のみ条件に含めます。</p>
  */
-private val mainTabDescriptorFingerprint = Fingerprint(
+private fun mainTabDescriptorFingerprint(
+    timelineId: Int?,
+    newsId: Int,
+    newsRowId: Int,
+    walletId: Int,
+    miniId: Int,
+    commerceId: Int,
+    commerceTwId: Int,
+) = Fingerprint(
     name = "<clinit>",
     accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
     returnType = "V",
-    strings = listOf("TIMELINE", "NEWS", "NEWS_ROW", "WALLET", "MINI", "COMMERCE", "COMMERCE_TW"),
-    filters = listOf(
-        fieldAccess(name = "VOOM", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03cf), // id/bnb_timeline
-        fieldAccess(name = "NEWS", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03c9), // id/bnb_news
-        fieldAccess(name = "NEWS_ROW", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03ca), // id/bnb_news_row
-        fieldAccess(name = "WALLET", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03d1), // id/bnb_wallet
-        fieldAccess(name = "MINI", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03c7), // id/bnb_mini
-        fieldAccess(name = "COMMERCE", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03bd), // id/bnb_commerce
-        fieldAccess(name = "COMMERCE_TW", opcode = Opcode.SGET_OBJECT),
-        literal(0x7f0b03bf), // id/bnb_commerce_tw
-    ),
+    strings = buildList {
+        if (timelineId != null) add("TIMELINE")
+        addAll(listOf("NEWS", "NEWS_ROW", "WALLET", "MINI", "COMMERCE", "COMMERCE_TW"))
+    },
+    filters = buildList {
+        if (timelineId != null) {
+            add(fieldAccess(name = "VOOM", opcode = Opcode.SGET_OBJECT))
+            add(literal(timelineId))
+        }
+        add(fieldAccess(name = "NEWS", opcode = Opcode.SGET_OBJECT))
+        add(literal(newsId))
+        add(fieldAccess(name = "NEWS_ROW", opcode = Opcode.SGET_OBJECT))
+        add(literal(newsRowId))
+        add(fieldAccess(name = "WALLET", opcode = Opcode.SGET_OBJECT))
+        add(literal(walletId))
+        add(fieldAccess(name = "MINI", opcode = Opcode.SGET_OBJECT))
+        add(literal(miniId))
+        add(fieldAccess(name = "COMMERCE", opcode = Opcode.SGET_OBJECT))
+        add(literal(commerceId))
+        add(fieldAccess(name = "COMMERCE_TW", opcode = Opcode.SGET_OBJECT))
+        add(literal(commerceTwId))
+    },
     custom = { _, classDef -> classDef.superclass == ENUM },
 )
 
@@ -519,7 +534,34 @@ val mainTabsPatch = bytecodePatch(
     dependsOn(premiumUnsendPromotionPatch)
 
     execute {
-        val descriptorMatches = mainTabDescriptorFingerprint.matchAllOrNull().orEmpty()
+        val timelineId = LinimalResourceIds.id("bnb_timeline")
+        val newsId = LinimalResourceIds.id("bnb_news")
+        val newsRowId = LinimalResourceIds.id("bnb_news_row")
+        val walletId = LinimalResourceIds.id("bnb_wallet")
+        val miniId = LinimalResourceIds.id("bnb_mini")
+        val commerceId = LinimalResourceIds.id("bnb_commerce")
+        val commerceTwId = LinimalResourceIds.id("bnb_commerce_tw")
+        if (
+            newsId == null ||
+            newsRowId == null ||
+            walletId == null ||
+            miniId == null ||
+            commerceId == null ||
+            commerceTwId == null
+        ) {
+            recordUnappliedFeatureStatus(mainTabPatchIds, TARGET_COUNT, 0, "MainTabResourceNotFound")
+            return@execute
+        }
+
+        val descriptorMatches = mainTabDescriptorFingerprint(
+            timelineId = timelineId,
+            newsId = newsId,
+            newsRowId = newsRowId,
+            walletId = walletId,
+            miniId = miniId,
+            commerceId = commerceId,
+            commerceTwId = commerceTwId,
+        ).matchAllOrNull().orEmpty()
         if (descriptorMatches.size != 1) {
             recordUnappliedFeatureStatus(
                 mainTabPatchIds, TARGET_COUNT, descriptorMatches.size, "MainTabDescriptorNotUnique",

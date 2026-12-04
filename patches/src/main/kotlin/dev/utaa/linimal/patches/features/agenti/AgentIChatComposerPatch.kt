@@ -22,7 +22,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
-import com.android.tools.smali.dexlib2.iface.value.StringEncodedValue
+import dev.utaa.linimal.patches.core.LinimalResourceIds
 import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
 import dev.utaa.linimal.patches.status.PatchStatus
@@ -31,6 +31,7 @@ import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
 import dev.utaa.linimal.patches.util.OBJECT
 import dev.utaa.linimal.patches.util.VOID
+import dev.utaa.linimal.patches.util.hasDebugMetadata
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
 import dev.utaa.linimal.patches.util.unconditionalPathAliases
 import dev.utaa.linimal.patches.util.branchTargetAddress
@@ -42,14 +43,13 @@ private const val COMPOSE_VIEW = "Landroidx/compose/ui/platform/ComposeView;"
 private const val VIEW_BINDING = "Lte/a;"
 private const val VIEW_BINDING_FIND_VIEW = "Leo8/m;"
 private const val FRAGMENT_ACTIVITY = "Landroidx/fragment/app/b0;"
-private const val DEBUG_METADATA = "Ldt8/f;"
 private const val AI_TALK_CONTROLLER =
     "Lcom/linecorp/line/chat/ui/impl/message/input/aitalksuggestion/a;"
 private const val MESSAGE_INPUT_SOURCE = "MessageInputViewControllerImpl.kt"
 private const val OBSERVE_AI_TALK_SOURCE =
     "MessageInputViewControllerImpl\$observeViewModelForAiTalkSuggestionFeature\$2"
-private const val AI_TALK_SUGGESTION_CHIP_BAR = 0x7f0b0649
-private const val AI_TALK_INPUT_LAYOUT = 0x7f0e0119
+private const val AI_TALK_SUGGESTION_CHIP_BAR_NAME = "chat_ui_ai_talk_suggestion_chip_bar"
+private const val AI_TALK_INPUT_LAYOUT_NAME = "chat_ui_ai_talk_suggestion_input"
 private const val CONTROLLER_CHIP_BAR_PARAMETER_INDEX = 2
 
 /** 入力欄の Agent i 入口は Compose の chip bar に統合され、supply gate の 1 箇所だけになりました。 */
@@ -72,11 +72,11 @@ private val aiTalkControllerConstructorParameters = listOf(
  * Message input binding の `chat_ui_ai_talk_suggestion_chip_bar` を resource literal から特定します。
  * `b12/y` などの難読化名には依存しません。
  */
-private val chipBarBindingFingerprint = Fingerprint(
+private fun chipBarBindingFingerprint(chipBarId: Int) = Fingerprint(
     returnType = null,
     parameters = listOf(VIEW),
     filters = listOf(
-        literal(AI_TALK_SUGGESTION_CHIP_BAR),
+        literal(chipBarId),
         methodCall(
             definingClass = VIEW_BINDING_FIND_VIEW,
             name = "a",
@@ -113,12 +113,12 @@ private val messageInputAiTalkSourceFingerprint = Fingerprint(
  * stable owner の ViewStub layout-resource → inflate sequence。ここでは注入せず、chip bar の供給先が
  * 同じ AI Talk input surface に確実に接続されていることを検証します。
  */
-private val aiTalkInflationControllerFingerprint = Fingerprint(
+private fun aiTalkInflationControllerFingerprint(inputLayoutId: Int) = Fingerprint(
     definingClass = AI_TALK_CONTROLLER,
     name = "<init>",
     returnType = VOID,
     filters = listOf(
-        literal(AI_TALK_INPUT_LAYOUT),
+        literal(inputLayoutId),
         methodCall(
             definingClass = VIEW_STUB,
             name = "setLayoutResource",
@@ -200,7 +200,14 @@ val agentIChatComposerPatch = bytecodePatch(
     dependsOn(agentISettingsPatch)
 
     execute {
-        val bindingMatches = chipBarBindingFingerprint.matchAllOrNull().orEmpty()
+        val chipBarId = LinimalResourceIds.id(AI_TALK_SUGGESTION_CHIP_BAR_NAME)
+        val inputLayoutId = LinimalResourceIds.layout(AI_TALK_INPUT_LAYOUT_NAME)
+        if (chipBarId == null || inputLayoutId == null) {
+            recordUnappliedStatus(0, "AgentIChatComposerResourceNotFound")
+            return@execute
+        }
+
+        val bindingMatches = chipBarBindingFingerprint(chipBarId).matchAllOrNull().orEmpty()
         if (bindingMatches.size != 1) {
             recordUnappliedStatus(bindingMatches.size, "AgentIChatComposerBindingNotUnique")
             return@execute
@@ -227,7 +234,7 @@ val agentIChatComposerPatch = bytecodePatch(
         }
         val wiring = wiringMatches.single()
 
-        val inflationMatches = aiTalkInflationControllerFingerprint.matchAllOrNull().orEmpty()
+        val inflationMatches = aiTalkInflationControllerFingerprint(inputLayoutId).matchAllOrNull().orEmpty()
         if (inflationMatches.size != 1) {
             recordUnappliedStatus(inflationMatches.size, "AgentIChatComposerInflationControllerNotUnique")
             return@execute
@@ -235,7 +242,7 @@ val agentIChatComposerPatch = bytecodePatch(
 
         // resource literal から binding field を逆引きし、その field を読む accessor と supply shape が
         // すべて一意なときにだけ gate を追加します。
-        val chipBarField = aiTalkSuggestionChipBarField(binding.originalMethod, binding.originalClassDef)
+        val chipBarField = aiTalkSuggestionChipBarField(binding.originalMethod, binding.originalClassDef, chipBarId)
         val chipBarAccessor = chipBarField
             ?.let { aiTalkSuggestionChipBarAccessorFingerprint(bindingType, it).matchAllOrNull().orEmpty() }
             ?.singleOrNull()
@@ -282,27 +289,6 @@ internal data class ChipBarGateShape(
     val chipBarRegister: Int,
 )
 
-private fun hasDebugMetadata(
-    classDef: ClassDef,
-    sourceFile: String,
-    classNameContains: String? = null,
-): Boolean = classDef.annotations.any { annotation ->
-    if (annotation.type != DEBUG_METADATA) {
-        false
-    } else {
-        val metadataSource = annotation.elements.firstOrNull { it.name == "f" }
-            ?.value
-            .let { it as? StringEncodedValue }
-            ?.value
-        val metadataClass = annotation.elements.firstOrNull { it.name == "c" }
-            ?.value
-            .let { it as? StringEncodedValue }
-            ?.value
-        metadataSource == sourceFile &&
-            (classNameContains == null || metadataClass?.contains(classNameContains) == true)
-    }
-}
-
 private fun aiTalkInflationShape(method: Method): Boolean {
     val instructions = method.implementation?.instructions?.toList() ?: return false
     val setLayoutIndex = instructions.indexOfFirst { instruction ->
@@ -331,12 +317,12 @@ private fun aiTalkInflationShape(method: Method): Boolean {
  * 逆引きします。literal → findChildViewById → check-cast → binding constructor argument → iput の連鎖を
  * すべて確認できたときだけ field 名を返します。
  */
-private fun aiTalkSuggestionChipBarField(bindMethod: Method, bindingClass: ClassDef): String? {
+private fun aiTalkSuggestionChipBarField(bindMethod: Method, bindingClass: ClassDef, chipBarId: Int): String? {
     val instructions = bindMethod.implementation?.instructions?.toList() ?: return null
     val literalIndex = instructions
         .mapIndexedNotNull { index, instruction ->
             index.takeIf {
-                (instruction as? WideLiteralInstruction)?.wideLiteral == AI_TALK_SUGGESTION_CHIP_BAR.toLong()
+                (instruction as? WideLiteralInstruction)?.wideLiteral == chipBarId.toLong()
             }
         }
         .singleOrNull() ?: return null
