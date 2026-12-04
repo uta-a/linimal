@@ -252,7 +252,7 @@ val readWithoutReceiptPreviewMenuPatch = bytecodePatch(
             return@execute
         }
 
-        val chatIdField = chatIdField(classDefByOrNull(callerShape.itemType)) ?: run {
+        val chatIdAccess = resolvePreviewChatIdAccess(callerShape.itemType) ?: run {
             unsafe("ReadWithoutReceiptPreviewMenuChatIdFieldNotUnique")
             return@execute
         }
@@ -292,7 +292,7 @@ val readWithoutReceiptPreviewMenuPatch = bytecodePatch(
         }
 
         addPreviewLabelInvoke(labelClass, menuShape, labelShape)
-        addPreviewRenderMethod(rowClass, menuShape, callerShape, chatIdField)
+        addPreviewRenderMethod(rowClass, menuShape, callerShape, chatIdAccess)
 
         caller.method.addInstructionsWithLabels(
             callerShape.insertionIndex,
@@ -398,7 +398,6 @@ internal fun previewMenuShape(menu: Method): PreviewMenuShape? {
 internal fun previewMenuCallerShape(caller: Method, menu: MethodReference): PreviewMenuCallerShape? {
     val implementation = caller.implementation ?: return null
     val instructions = implementation.instructions.toList()
-    val itemType = caller.parameterTypes.getOrNull(0)?.toString() ?: return null
     val composerInterface = menu.parameterTypes.getOrNull(4)?.toString() ?: return null
 
     val menuIndex = instructions.indexOfFirst { instruction ->
@@ -410,19 +409,37 @@ internal fun previewMenuCallerShape(caller: Method, menu: MethodReference): Prev
     }
     val composerRegister = argumentRegister(instructions[menuIndex], 4) ?: return null
 
-    val itemsCalls = instructions.indices.filter { index ->
-        instructions[index].opcode == Opcode.INVOKE_STATIC && previewMethodReference(instructions[index])?.let {
-            it.parameterTypes.map(CharSequence::toString) == listOf(itemType) && it.returnType != VOID
-        } == true
+    val callerParams = caller.parameterTypes.map(CharSequence::toString)
+    val firstParamType = callerParams.firstOrNull() ?: return null
+    val menuItemsType = menu.parameterTypes.getOrNull(0)?.toString()
+
+    // 26.16.0 では caller の第 1 引数がトーク model（items 生成関数に渡される）でした。
+    // 26.19.2 では caller が ChatPreviewMenuItems を直接受け取り、メニュー action の callback
+    // （ChatHistoryPreviewActivity の receiver を持つ FunctionReference）を menu の第 4 引数へ渡します。
+    val (itemType, itemRegister, parameterIndex) = if (firstParamType != menuItemsType) {
+        val itemsCalls = instructions.indices.filter { index ->
+            instructions[index].opcode == Opcode.INVOKE_STATIC && previewMethodReference(instructions[index])?.let {
+                it.parameterTypes.map(CharSequence::toString) == listOf(firstParamType) && it.returnType != VOID
+            } == true
+        }
+        val itemsIndex = itemsCalls.singleOrNull() ?: return null
+        if (itemsIndex > menuIndex) {
+            return null
+        }
+        val reg = (instructions[itemsIndex] as? Instruction35c)?.registerC ?: return null
+        Triple(firstParamType, reg, 0)
+    } else {
+        val callbackType = menu.parameterTypes.getOrNull(3)?.toString() ?: return null
+        val paramIndex = callerParams.indices.singleOrNull { callerParams[it] == callbackType } ?: return null
+        val reg = argumentRegister(instructions[menuIndex], 3) ?: return null
+        Triple(callbackType, reg, paramIndex)
     }
-    val itemsIndex = itemsCalls.singleOrNull() ?: return null
-    if (itemsIndex > menuIndex) {
+
+    // static メソッドなので、引数は末尾の register 群に並びます（wide 引数なし）。
+    if (callerParams.any { it == "J" || it == "D" }) {
         return null
     }
-    val itemRegister = (instructions[itemsIndex] as? Instruction35c)?.registerC ?: return null
-
-    // static メソッドなので、引数は末尾の register 群に並び、第 1 引数がトーク model です。
-    val parameterRegister = implementation.registerCount - caller.parameterTypes.size
+    val parameterRegister = implementation.registerCount - callerParams.size + parameterIndex
     if (implementation.tryBlocks.isNotEmpty() ||
         (0 until menuIndex).any { instructionWritesRegister(instructions[it], parameterRegister) } ||
         !registerHoldsParameterAt(instructions, itemRegister, parameterRegister, menuIndex)
@@ -621,11 +638,80 @@ private fun addPreviewLabelInvoke(labelClass: MutableClass, menu: PreviewMenuSha
  * <p>行を出す経路と出さない経路の両方で group を発行し、Compose の slot 構造を recomposition の
  * たびに一定へ保ちます。group の開始と終了はメニュー composable と同じ Composer 実体型の呼び出しです。</p>
  */
+private sealed interface PreviewChatIdAccess {
+    data class DirectField(val chatIdField: FieldReference) : PreviewChatIdAccess
+
+    data class ViaCallbackActivity(
+        val receiverField: FieldReference,
+        val activityType: String,
+        val itemGetter: MethodReference,
+        val chatIdField: FieldReference,
+    ) : PreviewChatIdAccess
+}
+
+private fun app.morphe.patcher.patch.BytecodePatchContext.resolvePreviewChatIdAccess(
+    itemType: String,
+): PreviewChatIdAccess? {
+    val itemClass = classDefByOrNull(itemType) ?: return null
+    chatIdField(itemClass)?.let { return PreviewChatIdAccess.DirectField(it) }
+
+    // 26.19.2 経路: ChatHistoryPreviewActivity の FunctionReference から receiver → Activity → Parcelable chat item → chatId。
+    val invoke = itemClass.methods.singleOrNull {
+        it.name == "invoke" && it.returnType == OBJECT &&
+            it.parameterTypes.map(CharSequence::toString) == listOf(OBJECT)
+    } ?: return null
+    val instructions = invoke.implementation?.instructions?.toList() ?: return null
+    val receiverPair = instructions.indices.mapNotNull { index ->
+        val read = instructions[index]
+        val field = previewFieldReference(read)
+        val cast = instructions.getOrNull(index + 1)
+        val castType = previewTypeReference(cast)
+        if (
+            read.opcode == Opcode.IGET_OBJECT &&
+            field?.name == "receiver" &&
+            field.type == OBJECT &&
+            cast?.opcode == Opcode.CHECK_CAST &&
+            castType != null &&
+            (read as OneRegisterInstruction).registerA == (cast as OneRegisterInstruction).registerA
+        ) {
+            field to castType
+        } else {
+            null
+        }
+    }.singleOrNull() ?: return null
+
+    val (receiverField, activityType) = receiverPair
+    val activityClass = classDefByOrNull(activityType) ?: return null
+    val parcelableGetters = activityClass.methods.mapNotNull { method ->
+        if (
+            AccessFlags.STATIC.isSet(method.accessFlags) ||
+            !AccessFlags.PUBLIC.isSet(method.accessFlags) ||
+            method.parameterTypes.isNotEmpty() ||
+            !method.returnType.startsWith("L")
+        ) {
+            return@mapNotNull null
+        }
+        val returnClass = classDefByOrNull(method.returnType) ?: return@mapNotNull null
+        if (!returnClass.interfaces.contains("Landroid/os/Parcelable;")) {
+            return@mapNotNull null
+        }
+        val field = chatIdField(returnClass) ?: return@mapNotNull null
+        method to field
+    }
+    val (itemGetter, chatIdField) = parcelableGetters.singleOrNull() ?: return null
+    return PreviewChatIdAccess.ViaCallbackActivity(
+        receiverField = receiverField,
+        activityType = activityType,
+        itemGetter = itemGetter,
+        chatIdField = chatIdField,
+    )
+}
+
 private fun addPreviewRenderMethod(
     rowClass: MutableClass,
     menu: PreviewMenuShape,
     caller: PreviewMenuCallerShape,
-    chatIdField: FieldReference,
+    chatIdAccess: PreviewChatIdAccess,
 ) {
     val method = newPreviewMethod(
         definingClass = rowClass.type,
@@ -636,15 +722,36 @@ private fun addPreviewRenderMethod(
         registerCount = PREVIEW_RENDER_REGISTER_COUNT,
         returnsObject = false,
     )
-    method.addInstructionsWithLabels(
-        0,
-        """
+    val extractChatIdSmali = when (chatIdAccess) {
+        is PreviewChatIdAccess.DirectField -> """
             const/4 v5, 0x0
             instance-of v0, p0, ${caller.itemType}
             if-eqz v0, :rwrPreviewRowNoChat
             check-cast p0, ${caller.itemType}
-            iget-object v5, p0, ${chatIdField.smali()}
+            iget-object v5, p0, ${chatIdAccess.chatIdField.smali()}
             :rwrPreviewRowNoChat
+        """.trimIndent()
+
+        is PreviewChatIdAccess.ViaCallbackActivity -> """
+            const/4 v5, 0x0
+            instance-of v0, p0, ${caller.itemType}
+            if-eqz v0, :rwrPreviewRowNoChat
+            check-cast p0, ${caller.itemType}
+            iget-object v0, p0, ${chatIdAccess.receiverField.smali()}
+            instance-of v1, v0, ${chatIdAccess.activityType}
+            if-eqz v1, :rwrPreviewRowNoChat
+            check-cast v0, ${chatIdAccess.activityType}
+            invoke-virtual { v0 }, ${chatIdAccess.itemGetter.smali()}
+            move-result-object v0
+            if-eqz v0, :rwrPreviewRowNoChat
+            iget-object v5, v0, ${chatIdAccess.chatIdField.smali()}
+            :rwrPreviewRowNoChat
+        """.trimIndent()
+    }
+    method.addInstructionsWithLabels(
+        0,
+        """
+            $extractChatIdSmali
             invoke-static { v5 }, $PREVIEW_SHOULD_SHOW_ROW
             move-result v0
             if-eqz v0, :rwrPreviewRowHidden

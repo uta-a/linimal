@@ -90,17 +90,18 @@ val lineAiEntryPatch = bytecodePatch(
         val instructions = method.implementation?.instructions?.toList().orEmpty()
         val first = instructions.firstOrNull() as? ReferenceInstruction
         val firstReference = first?.reference as? MethodReference
+        val hasNullCheck = first?.opcode == Opcode.INVOKE_VIRTUAL &&
+            firstReference?.definingClass == "Ljava/lang/Object;" &&
+            firstReference.name == "getClass"
+        val insertionIndex = if (hasNullCheck) 1 else 0
         val firstSuperCall = matches.single().instructionMatches[3].instruction as? ReferenceInstruction
         val superReference = firstSuperCall?.reference as? MethodReference
 
-        // p1 の null check 後かつ visibility boolean (p2) を parent model へ copy する前に注入します。
+        // visibility boolean (p2) を parent model へ copy する前（先頭に null check があればその直後）に注入します。
         if (
-            first?.opcode != Opcode.INVOKE_VIRTUAL ||
-            firstReference?.definingClass != "Ljava/lang/Object;" ||
-            firstReference.name != "getClass" ||
             superReference?.parameterTypes != listOf("I", "I", "I", "Z", "Z") ||
             superReference.returnType != "V" ||
-            !isSafeInjectionIndex(method.implementation, 1)
+            !isSafeInjectionIndex(method.implementation, insertionIndex)
         ) {
             recordUnsafeFeatureStatus(
                 listOf(PatchId.AGENT_I_CHAT_INFORMATION_ENTRY),
@@ -112,7 +113,7 @@ val lineAiEntryPatch = bytecodePatch(
         }
 
         method.addInstructions(
-            1,
+            insertionIndex,
             """
                 invoke-static/range { p2 .. p2 }, $LINE_AI_HOOK
                 move-result p2

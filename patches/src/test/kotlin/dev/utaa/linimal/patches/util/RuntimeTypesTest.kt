@@ -179,6 +179,22 @@ class RuntimeTypesTest {
         assertEquals("Lcn8/l;", matchModifierInterface(modifier, "Lcn8/p;"))
         assertNull(matchModifierInterface(modifier, "Lother/p;"))
 
+        val reorderedModifier = ImmutableClassDef(
+            "Lm4/l;",
+            AccessFlags.PUBLIC.value or AccessFlags.INTERFACE.value or AccessFlags.ABSTRACT.value,
+            OBJECT,
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                method("Lm4/l;", "X1", listOf("Lm4/l;"), "Lm4/l;", emptyList()),
+                method("Lm4/l;", "q", listOf("Lcn8/p;", OBJECT), OBJECT, emptyList()),
+                method("Lm4/l;", "n", listOf("Lcn8/l;"), BOOLEAN, emptyList()),
+            ),
+        )
+        assertEquals("Lcn8/l;", matchModifierInterface(reorderedModifier, "Lcn8/p;"))
+
         val function3 = ImmutableClassDef(
             "Lcn8/q;",
             AccessFlags.PUBLIC.value or AccessFlags.INTERFACE.value or AccessFlags.ABSTRACT.value,

@@ -61,6 +61,35 @@ class ReadReceiptReadersShapesTest {
     }
 
     @Test
+    fun `read count bind accepts unified visibility call after 0 or 8 branch`() {
+        val instructions = listOf(
+            ImmutableInstruction22c(Opcode.IGET_OBJECT, 6, 6, field(LABEL_HOLDER, "a", TEXT_VIEW)),
+            ImmutableInstruction10x(Opcode.NOP),
+            ImmutableInstruction10x(Opcode.NOP),
+            invokeVirtual(HOLDER, "d", emptyList(), KIND, 2),
+            ImmutableInstruction11x(Opcode.MOVE_RESULT_OBJECT, 1),
+            invokeVirtual(KIND, READ_COUNT_REQUIRED_METHOD, emptyList(), "Z", 1),
+            ImmutableInstruction11x(Opcode.MOVE_RESULT, 1),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21t(Opcode.IF_EQZ, 1, 12),
+            invokeVirtual(HOLDER, "b", emptyList(), MESSAGE, 2),
+            ImmutableInstruction11x(Opcode.MOVE_RESULT_OBJECT, 1),
+            ImmutableInstruction22c(Opcode.IGET_OBJECT, 3, 2, field(LABEL_TEXT, "b", STRING)),
+            invokeVirtual(TEXT_VIEW, "setText", listOf(CHAR_SEQUENCE), "V", 6, 3),
+            ImmutableInstruction11n(Opcode.CONST_4, 1, 0),
+            ImmutableInstruction10t(Opcode.GOTO, 3),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21s(Opcode.CONST_16, 1, 8),
+            invokeVirtual(VIEW, "setVisibility", listOf("I"), "V", 6, 1),
+            ImmutableInstruction10x(Opcode.RETURN_VOID),
+        )
+        val shape = assertNotNull(readCountBindShape(instructions))
+
+        assertEquals(6, shape.labelRegister)
+        assertEquals(2, shape.messageRegister)
+        assertEquals(HOLDER, shape.messageHolderType)
+        assertEquals(listOf(16), shape.injectionIndices)
+    }
+
+    @Test
     fun `read count bind is rejected when the goto does not reach the merge point`() {
         val instructions = readCountBind().toMutableList()
         instructions[14] = ImmutableInstruction10t(Opcode.GOTO, 1)

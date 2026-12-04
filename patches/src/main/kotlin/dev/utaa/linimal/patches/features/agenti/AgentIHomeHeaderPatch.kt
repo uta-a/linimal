@@ -23,6 +23,8 @@ import dev.utaa.linimal.patches.status.PatchStatus
 import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
+import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
 
 private const val HOME_AGENT_ICON_NAME = "home26_navi_top_agent"
 private const val HOME_AGENT_ACCESSIBILITY_LABEL_NAME = "access_agenti"
@@ -30,24 +32,28 @@ private const val HOME_HEADER_HOOK =
     "Ldev/utaa/linimal/extension/features/agenti/AgentIHomeHeaderHooks;->adjustVisibility(Z)Z"
 
 /** Agent i icon の drawable、accessibility label、Compose icon call を組み合わせた resource anchor。 */
-private fun homeAgentIconFingerprint(iconId: Int, accessibilityLabelId: Int) = Fingerprint(
+private fun homeAgentIconFingerprint(
+    iconId: Int,
+    accessibilityLabelId: Int,
+    compose: ComposeRuntimeTypes,
+) = Fingerprint(
     returnType = "Ljava/lang/Object;",
     parameters = listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;"),
     filters = listOf(
         literal(accessibilityLabelId),
         literal(iconId),
         methodCall(
-            definingClass = "Lfm2/n;",
+            definingClass = "Lfq2/n;",
             name = "b",
             parameters = listOf(
                 "I",
                 "Ljava/lang/String;",
-                "Lnt8/a;",
-                "Lb4/j;",
-                "Lfm2/o;",
-                "Lcom/linecorp/line/compose/theme/g;",
+                compose.function0,
+                compose.modifier,
+                "Lfq2/o;",
+                "Lcom/linecorp/line/compose/theme/j;",
                 "Ljava/util/Set;",
-                "Lj3/r;",
+                compose.composer,
                 "I",
                 "I",
             ),
@@ -55,21 +61,21 @@ private fun homeAgentIconFingerprint(iconId: Int, accessibilityLabelId: Int) = F
             opcode = Opcode.INVOKE_STATIC_RANGE,
         ),
     ),
-    custom = { _, classDef -> classDef.interfaces.contains("Lnt8/q;") },
+    custom = { _, classDef -> classDef.interfaces.contains(compose.function3) },
 )
 
-private val homeHeaderSupplierParameters = listOf(
-    "Lts2/r;",
+private fun homeHeaderSupplierParameters(compose: ComposeRuntimeTypes) = listOf(
+    "Lqw2/q;",
     "Z",
     "Z",
     "Z",
     "Z",
-    "Lts2/j;",
-    "Lts2/i;",
-    "Lts2/i;",
-    "Lts2/i;",
-    "Lts2/i;",
-    "Lj3/r;",
+    "Lqw2/i;",
+    "Lqw2/h;",
+    "Lqw2/h;",
+    "Lqw2/h;",
+    "Lqw2/h;",
+    compose.composer,
     "I",
 )
 
@@ -77,9 +83,12 @@ private val homeHeaderSupplierParameters = listOf(
  * 4 icon callback を生成する composable のうち Agent i icon callback を持つ唯一の boolean supplier。
  * click は設定 URL 起点へ変わり deeplink 文字列が消えたため、resource で確定した icon callback から導出します。
  */
-private fun homeAgentHeaderSupplierFingerprint(iconCallbackType: String) = Fingerprint(
+private fun homeAgentHeaderSupplierFingerprint(
+    iconCallbackType: String,
+    compose: ComposeRuntimeTypes,
+) = Fingerprint(
     returnType = "V",
-    parameters = homeHeaderSupplierParameters,
+    parameters = homeHeaderSupplierParameters(compose),
     custom = { method, _ -> methodCreatesType(method, iconCallbackType) },
 )
 
@@ -102,6 +111,12 @@ val agentIHomeHeaderPatch = bytecodePatch(
     dependsOn(homeTopAdPatch)
 
     execute {
+        val compose = resolveComposeRuntimeTypes()
+        if (compose == null) {
+            recordHomeHeaderUnapplied(0, "AgentIHomeHeaderComposeTypesNotResolved")
+            return@execute
+        }
+
         val iconId = LinimalResourceIds.drawable(HOME_AGENT_ICON_NAME)
         val accessibilityLabelId = LinimalResourceIds.string(HOME_AGENT_ACCESSIBILITY_LABEL_NAME)
         if (iconId == null || accessibilityLabelId == null) {
@@ -109,7 +124,7 @@ val agentIHomeHeaderPatch = bytecodePatch(
             return@execute
         }
 
-        val iconMatches = homeAgentIconFingerprint(iconId, accessibilityLabelId).matchAllOrNull().orEmpty()
+        val iconMatches = homeAgentIconFingerprint(iconId, accessibilityLabelId, compose).matchAllOrNull().orEmpty()
         if (iconMatches.size != 1) {
             recordHomeHeaderUnapplied(iconMatches.size, "AgentIHomeHeaderIconNotUnique")
             return@execute
@@ -117,6 +132,7 @@ val agentIHomeHeaderPatch = bytecodePatch(
 
         val supplierMatches = homeAgentHeaderSupplierFingerprint(
             iconMatches.single().originalClassDef.type,
+            compose,
         ).matchAllOrNull().orEmpty()
         if (supplierMatches.size != 1) {
             recordHomeHeaderUnapplied(supplierMatches.size, "AgentIHomeHeaderSupplierNotUnique")
@@ -124,7 +140,7 @@ val agentIHomeHeaderPatch = bytecodePatch(
         }
 
         val supplier = supplierMatches.single()
-        if (!guardHomeHeaderSupplier(supplier.method, iconMatches.single().originalClassDef.type)) {
+        if (!guardHomeHeaderSupplier(supplier.method, iconMatches.single().originalClassDef.type, compose)) {
             recordUnsafeFeatureStatus(
                 listOf(PatchId.AGENT_I_HOME_HEADER),
                 expectedTargetCount = 1,
@@ -150,10 +166,14 @@ val agentIHomeHeaderPatch = bytecodePatch(
     }
 }
 
-private fun guardHomeHeaderSupplier(method: Method, iconCallbackType: String): Boolean {
+private fun guardHomeHeaderSupplier(
+    method: Method,
+    iconCallbackType: String,
+    compose: ComposeRuntimeTypes,
+): Boolean {
     val implementation = method.implementation ?: return false
     val instructions = implementation.instructions.toList()
-    val expectedParameters = homeHeaderSupplierParameters
+    val expectedParameters = homeHeaderSupplierParameters(compose)
     val constructorIndices = instructions.mapIndexedNotNull { index, instruction ->
         val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
         index.takeIf {
@@ -162,13 +182,13 @@ private fun guardHomeHeaderSupplier(method: Method, iconCallbackType: String): B
                 reference.name == "<init>" &&
                 reference.parameterTypes == listOf(
                     "Z",
-                    "Lts2/i;",
+                    "Lqw2/h;",
                     "Z",
-                    "Lts2/i;",
+                    "Lqw2/h;",
                     "Z",
-                    "Lts2/i;",
+                    "Lqw2/h;",
                     "Z",
-                    "Lts2/i;",
+                    "Lqw2/h;",
                 ) &&
                 reference.returnType == "V"
         }

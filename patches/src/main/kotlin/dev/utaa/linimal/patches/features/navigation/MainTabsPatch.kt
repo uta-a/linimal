@@ -168,7 +168,7 @@ private val tabManagerConstructorFingerprint = Fingerprint(
 private fun tabRequestFingerprint(tabManagerType: String) = Fingerprint(
     returnType = "V",
     parameters = listOf("L", INTENT),
-    strings = listOf("intentNavigateParam", "WALLET_MODULE_RECEIVED_SCHEME", "TIMELINE_NAVIGATION"),
+    strings = listOf("intentNavigateParam", "WALLET_MODULE_RECEIVED_SCHEME"),
     custom = { method, _ -> method.definingClass == tabManagerType },
 )
 
@@ -415,11 +415,11 @@ internal fun tabRequestSite(
         return null
     }
 
-    val positionLookups = instructions.withIndex().filter { (index, instruction) ->
+    val directProviderFields = instructions.withIndex().mapNotNull { (index, instruction) ->
         val method = instruction.methodReference()
         val lookup = instruction as? FiveRegisterInstruction
         val providerLoad = instructions.getOrNull(index - 1) as? TwoRegisterInstruction
-        instruction.opcode == Opcode.INVOKE_VIRTUAL &&
+        val matches = instruction.opcode == Opcode.INVOKE_VIRTUAL &&
             lookup?.registerCount == 2 &&
             lookup.registerD == tabRegister &&
             method?.definingClass == tabAtPosition.definingClass &&
@@ -430,10 +430,37 @@ internal fun tabRequestSite(
             providerLoad.registerB == thisRegister &&
             providerLoad.fieldReference()?.definingClass == ownType &&
             providerLoad.fieldReference()?.type == tabAtPosition.definingClass
+        if (matches) providerLoad.fieldReference() else null
     }
-    val providerField = positionLookups.singleOrNull()
-        ?.let { (instructions[it.index - 1] as TwoRegisterInstruction).fieldReference() }
-        ?: return null
+    val inlinedProviderFields = instructions.withIndex().mapNotNull { (index, instruction) ->
+        val indexOf = instruction as? FiveRegisterInstruction
+        val indexOfMethod = instruction.methodReference()
+        val listResult = instructions.getOrNull(index - 1) as? OneRegisterInstruction
+        val listGetter = instructions.getOrNull(index - 2) as? FiveRegisterInstruction
+        val listGetterMethod = listGetter?.methodReference()
+        val providerLoad = instructions.getOrNull(index - 3) as? TwoRegisterInstruction
+        val matches = instruction.opcode == Opcode.INVOKE_INTERFACE &&
+            indexOf?.registerCount == 2 &&
+            indexOf.registerD == tabRegister &&
+            indexOfMethod?.definingClass == LIST &&
+            indexOfMethod.name == "indexOf" &&
+            indexOfMethod.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;") &&
+            indexOfMethod.returnType == "I" &&
+            listResult?.opcode == Opcode.MOVE_RESULT_OBJECT &&
+            listResult.registerA == indexOf.registerC &&
+            listGetter?.opcode == Opcode.INVOKE_VIRTUAL &&
+            listGetter.registerCount == 1 &&
+            listGetterMethod?.definingClass == tabAtPosition.definingClass &&
+            listGetterMethod.parameterTypes.isEmpty() &&
+            listGetterMethod.returnType == LIST &&
+            providerLoad?.opcode == Opcode.IGET_OBJECT &&
+            providerLoad.registerA == listGetter.registerC &&
+            providerLoad.registerB == thisRegister &&
+            providerLoad.fieldReference()?.definingClass == ownType &&
+            providerLoad.fieldReference()?.type == tabAtPosition.definingClass
+        if (matches) providerLoad.fieldReference() else null
+    }
+    val providerField = (directProviderFields + inlinedProviderFields).singleOrNull() ?: return null
     return TabRequestSite(thisRegister, tabRegister, providerField, tabType)
 }
 

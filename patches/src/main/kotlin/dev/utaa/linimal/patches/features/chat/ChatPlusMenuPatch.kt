@@ -22,7 +22,7 @@ import dev.utaa.linimal.patches.status.recordUnappliedFeatureStatus
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
 
 private const val RESOURCES = "Landroid/content/res/Resources;"
-private const val CHAT_MENU_ENUM = "Lsn1/c\$b;"
+private const val CHAT_MENU_ENUM = "Lzp1/d\$b;"
 private const val CHAT_MENU_HOOK =
     "Ldev/utaa/linimal/extension/features/ChatMenuHooks;->shouldHide(Ljava/lang/Object;)Z"
 
@@ -183,7 +183,7 @@ val chatPlusMenuPatch = bytecodePatch(
         val predicateFingerprint = Fingerprint(
             definingClass = commonSuperclass,
             returnType = "Z",
-            parameters = listOf("Lup1/b;", "Lsn1/c;", "Lun1/a\$a;"),
+            parameters = listOf("Les1/b;", "Lzp1/d;", "Lcq1/a\$a;"),
             filters = listOf(
                 methodCall(
                     definingClass = "Ljava/lang/Object;",
@@ -193,17 +193,10 @@ val chatPlusMenuPatch = bytecodePatch(
                 ),
                 fieldAccess(definingClass = "this", type = CHAT_MENU_ENUM, opcode = Opcode.IGET_OBJECT),
                 methodCall(
-                    definingClass = "Ljava/lang/Enum;",
-                    name = "ordinal",
-                    returnType = "I",
-                    opcode = Opcode.INVOKE_VIRTUAL,
-                ),
-                methodCall(
-                    definingClass = "Ljava/util/Set;",
-                    name = "contains",
-                    parameters = listOf("Ljava/lang/Object;"),
+                    definingClass = "Lzp1/d;",
+                    parameters = listOf(CHAT_MENU_ENUM),
                     returnType = "Z",
-                    opcode = Opcode.INVOKE_INTERFACE,
+                    opcode = Opcode.INVOKE_VIRTUAL,
                 ),
             ),
         )

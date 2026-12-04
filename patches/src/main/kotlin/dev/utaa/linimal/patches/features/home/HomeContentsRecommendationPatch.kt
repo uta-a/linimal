@@ -26,7 +26,7 @@ import dev.utaa.linimal.patches.util.exceptionHandlerAddresses
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 import dev.utaa.linimal.patches.util.registerSurvivesBetween
 
-private const val CONTENT_MODEL = "Lkd2/c;"
+private const val CONTENT_MODEL = "Leh2/c;"
 private const val RECOMMENDATION_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeRecommendationHooks;->shouldSuppress()Z"
 
@@ -43,8 +43,8 @@ private fun recommendationViewHolderClassFingerprint(placementId: Int) = Fingerp
     parameters = listOf(
         "Landroid/widget/LinearLayout;",
         "Lcom/bumptech/glide/o;",
-        "Landroidx/lifecycle/u0;",
-        "Lti8/f;",
+        "Landroidx/lifecycle/p0;",
+        "Lhc8/f;",
     ),
     filters = listOf(
         literal(placementId),
@@ -57,7 +57,7 @@ private fun recommendationViewHolderClassFingerprint(placementId: Int) = Fingerp
         ),
         fieldAccess(definingClass = "this", type = "Landroid/widget/LinearLayout;", opcode = Opcode.IPUT_OBJECT),
     ),
-    custom = { _, classDef -> classDef.superclass == "Lsg2/x;" },
+    custom = { _, classDef -> classDef.superclass == "Lsk2/y;" },
 )
 
 /**
@@ -67,7 +67,7 @@ private fun recommendationViewHolderClassFingerprint(placementId: Int) = Fingerp
 private fun recommendationBindFingerprint(placementId: Int) = Fingerprint(
     classFingerprint = recommendationViewHolderClassFingerprint(placementId),
     returnType = "V",
-    parameters = listOf("Lsg2/l;"),
+    parameters = listOf("Lsk2/m;"),
     filters = listOf(
         fieldAccess(definingClass = "this", type = CONTENT_MODEL, opcode = Opcode.IGET_OBJECT),
         methodCall(
@@ -78,7 +78,7 @@ private fun recommendationBindFingerprint(placementId: Int) = Fingerprint(
             opcode = Opcode.INVOKE_STATIC,
         ),
         methodCall(
-            definingClass = "Lsg2/u;",
+            definingClass = "Lsk2/v;",
             parameters = emptyList(),
             returnType = "V",
             opcode = Opcode.INVOKE_VIRTUAL,

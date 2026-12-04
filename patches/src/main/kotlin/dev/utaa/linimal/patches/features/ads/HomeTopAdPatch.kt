@@ -34,16 +34,16 @@ import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.hasDebugMetadata
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 
-private const val PERFORMANCE_AD_MODEL = "Llw2/c;"
-private const val FLOW_COLLECTOR = "Luw8/j;"
+private const val PERFORMANCE_AD_MODEL = "Lb13/b;"
+private const val FLOW_COLLECTOR = "Llq8/j;"
 private const val FLOW_CONTINUATION = "Lkotlin/coroutines/Continuation;"
 private const val FLOW_EMIT = "emit"
-private const val SINGLETON_LIST_OWNER = "Lws8/t;"
-private const val SINGLETON_LIST_METHOD = "i"
-private const val GCS_AD_LIST_METHOD = "g"
+private const val SINGLETON_LIST_OWNER = "Lcom/google/android/gms/internal/ads/ke4;"
+private const val SINGLETON_LIST_METHOD = "j"
+private const val GCS_AD_LIST_METHOD = "h"
 private const val LIST = "Ljava/util/List;"
 private const val OBJECT_ARRAY = "[Ljava/lang/Object;"
-private const val HOME_DEFAULT_MODULE_CATALOG_CONTEXT = "Lse2/b;"
+private const val HOME_DEFAULT_MODULE_CATALOG_CONTEXT = "Lgi2/d;"
 private const val HOME_PERFORMANCE_AD_MIDDLE_ID =
     "home-content-server_home-performance-ad-middle"
 private const val HOME_PERFORMANCE_AD_BOTTOM_ID =
@@ -112,7 +112,7 @@ private val performanceAdViewDataFingerprint = Fingerprint(
         string(VIEW_DATA_TO_STRING),
         fieldAccess(type = PERFORMANCE_AD_MODEL, opcode = Opcode.IGET_OBJECT),
     ),
-    custom = { _, classDef -> classDef.interfaces.contains("Lsg2/l;") },
+    custom = { _, classDef -> classDef.interfaces.contains("Lsk2/m;") },
 )
 
 /**
@@ -139,7 +139,7 @@ private val homePerformanceAdCatalogFingerprint = Fingerprint(
  */
 private fun moduleControllerFingerprint(controllerType: String, layoutId: Int) = Fingerprint(
     definingClass = controllerType,
-    returnType = "Lsg2/m;",
+    returnType = "Lsk2/n;",
     parameters = listOf("Landroid/view/ViewGroup;", "Ljava/lang/Enum;"),
     filters = listOf(
         literal(layoutId),
@@ -156,7 +156,7 @@ private fun moduleControllerFingerprint(controllerType: String, layoutId: Int) =
 /** `GcsAdModuleController` の広告専用 row factory。 */
 private fun homeGcsAdModuleControllerFingerprint(controllerType: String, layoutId: Int) = Fingerprint(
     definingClass = controllerType,
-    returnType = "Lsg2/m;",
+    returnType = "Lsk2/n;",
     parameters = listOf("Landroid/view/ViewGroup;", "Ljava/lang/Enum;"),
     filters = listOf(literal(layoutId)),
 )
@@ -502,8 +502,6 @@ internal fun homeGcsAdListGateShape(
     val returnInstruction = instructions.getOrNull(listFactoryIndex + 2) as? OneRegisterInstruction ?: return null
     if (
         instructions[listFactoryIndex].opcode != Opcode.INVOKE_STATIC ||
-        reference.definingClass != SINGLETON_LIST_OWNER ||
-        reference.name != GCS_AD_LIST_METHOD ||
         reference.parameterTypes != listOf("Ljava/lang/Object;") ||
         reference.returnType != LIST ||
         factory.registerCount != 1 ||

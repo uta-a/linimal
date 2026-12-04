@@ -38,14 +38,14 @@ private const val HOME_FEED_POST_CARD_HOOK =
  * ここから特定します。BigVisual だけは sealed 型の wrapper をそのまま受け取るので、wrapper 側の
  * marker を使います。</p>
  */
-private val HOME_FEED_POST_MODULE_PAYLOAD_MARKERS = listOf(
-    "GcsHomeFeedPost(postId=",
-    "GcsHomeFeedUnitSingle(id=",
-    "HomeFeedUnitBigVisual(homeFeedUnitBigVisual=",
-)
+private const val HOME_FEED_POST_MARKER = "GcsHomeFeedPost(postId="
+private const val HOME_FEED_UNIT_SINGLE_MARKER = "GcsHomeFeedUnitSingle(id="
+private const val HOME_FEED_BIG_VISUAL_MARKER = "HomeFeedUnitBigVisual(homeFeedUnitBigVisual="
+private const val HOME_FEED_MARKETING_SINGLE_MARKER =
+    "HomeFeedUnitMarketingSingle(homeFeedUnitMarketingSingle="
 
 /** card を描く module の数。1件でも解決できなければ一切注入しません。 */
-internal val HOME_FEED_POST_CARDS_TARGET_COUNT = HOME_FEED_POST_MODULE_PAYLOAD_MARKERS.size
+internal const val HOME_FEED_POST_CARDS_TARGET_COUNT = 3
 
 /**
  * module の restartable composable。難読化された class / method 名ではなく、その module の
@@ -115,36 +115,68 @@ val homeFeedPostCardsPatch = bytecodePatch(
             return@execute
         }
 
-        val payloadTypes = HOME_FEED_POST_MODULE_PAYLOAD_MARKERS.map { marker ->
+        fun resolvePayloadType(marker: String): String? =
             Fingerprint(strings = listOf(marker)).matchAllOrNull().orEmpty()
                 .map { it.originalClassDef.type }
                 .toSet()
                 .singleOrNull()
-        }
-        if (payloadTypes.any { it == null }) {
+
+        val postPayloadType = resolvePayloadType(HOME_FEED_POST_MARKER)
+        val unitSinglePayloadType = resolvePayloadType(HOME_FEED_UNIT_SINGLE_MARKER)
+        val bigVisualPayloadType = resolvePayloadType(HOME_FEED_BIG_VISUAL_MARKER)
+        val marketingSinglePayloadType = resolvePayloadType(HOME_FEED_MARKETING_SINGLE_MARKER)
+
+        // 26.16.0 では Post / UnitSingle / BigVisual の 3 Payload が各 1 renderer を持ちます。
+        // 26.19.2 では BigVisual が MarketingSingle に置き換わり、MarketingSingle と Post の両方が
+        // GcsHomeFeedPost を引数に取る 2 つの独立した module renderer を持ちます（合計 3 renderer）。
+        val usesMarketingSingle = bigVisualPayloadType == null && marketingSinglePayloadType != null
+        val requiredPayloads = listOf(
+            postPayloadType,
+            unitSinglePayloadType,
+            if (usesMarketingSingle) marketingSinglePayloadType else bigVisualPayloadType,
+        )
+        if (requiredPayloads.any { it == null }) {
             patchStatusCollector.record(
                 homeFeedPostCardsUnappliedRecord(
-                    payloadTypes.count { it != null },
+                    requiredPayloads.count { it != null },
                     "HomeFeedPostPayloadTypeNotUnique",
                 ),
             )
             return@execute
         }
 
-        val renderers = payloadTypes.filterNotNull().map { payloadType ->
-            moduleRendererFingerprint(payloadType, feedModuleState, compose).matchAllOrNull().orEmpty()
+        val postRenderers = moduleRendererFingerprint(postPayloadType!!, feedModuleState, compose)
+            .matchAllOrNull()
+            .orEmpty()
+        val unitSingleRenderers = moduleRendererFingerprint(unitSinglePayloadType!!, feedModuleState, compose)
+            .matchAllOrNull()
+            .orEmpty()
+        val expectedPostRendererCount = if (usesMarketingSingle) 2 else 1
+        val extraRenderers = if (usesMarketingSingle) {
+            emptyList()
+        } else {
+            moduleRendererFingerprint(bigVisualPayloadType!!, feedModuleState, compose)
+                .matchAllOrNull()
+                .orEmpty()
         }
-        if (renderers.any { it.size != 1 }) {
+
+        val allRenderers = postRenderers + unitSingleRenderers + extraRenderers
+        if (
+            postRenderers.size != expectedPostRendererCount ||
+            unitSingleRenderers.size != 1 ||
+            (!usesMarketingSingle && extraRenderers.size != 1) ||
+            allRenderers.distinctBy { "${it.originalClassDef.type}->${it.originalMethod.name}" }.size != HOME_FEED_POST_CARDS_TARGET_COUNT
+        ) {
             patchStatusCollector.record(
                 homeFeedPostCardsUnappliedRecord(
-                    renderers.count { it.size == 1 },
+                    allRenderers.size.coerceAtMost(HOME_FEED_POST_CARDS_TARGET_COUNT - 1),
                     "HomeFeedPostRendererNotUnique",
                 ),
             )
             return@execute
         }
 
-        val methods = renderers.map { it.single().method }
+        val methods = allRenderers.map { it.method }
         val gates = methods.map { homeFeedPostModuleGate(it, compose) }
         if (gates.any { it == null }) {
             // cardinality は揃っていても注入位置の shape が崩れている場合は、1件も変更しません。

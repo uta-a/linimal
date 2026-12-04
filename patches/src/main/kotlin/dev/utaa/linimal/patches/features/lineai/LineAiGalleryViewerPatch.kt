@@ -35,10 +35,10 @@ import dev.utaa.linimal.patches.util.instructionAddress
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
 
 private const val VIEW = "Landroid/view/View;"
-private const val GALLERY_BINDER = "Lhc8/s0;"
-private const val GALLERY_CLICK_CALLBACK = "Lhc8/m0;"
-private const val GALLERY_ACTION = "Lfc8/n\$a;"
-private const val LINE_AI_ENTRY_SOURCE = "Ljz1/a;"
+private const val GALLERY_BINDER = "Lv58/i0;"
+private const val GALLERY_CLICK_CALLBACK = "Lej6/h;"
+private const val GALLERY_ACTION = "Lt58/m\$a;"
+private const val LINE_AI_ENTRY_SOURCE = "Lx22/a;"
 private const val LINE_AI_GALLERY_SOURCE_VALUE = "chatroom_image_viewer"
 private const val LINE_AI_GALLERY_HOOK =
     "Ldev/utaa/linimal/extension/features/lineai/LineAiGalleryViewerHooks;->adjustVisibility(Z)Z"
@@ -140,7 +140,7 @@ private val lineAiGalleryViewerRebindFingerprint = Fingerprint(
         newInstance(GALLERY_BINDER),
         string("updateLineAiHeaderButton(Z)V"),
         methodCall(
-            parameters = listOf("Landroidx/lifecycle/u0;", "Landroidx/lifecycle/i1;"),
+            parameters = listOf("Landroidx/lifecycle/p0;", "Landroidx/lifecycle/c1;"),
             returnType = VOID,
             opcode = Opcode.INVOKE_VIRTUAL,
         ),

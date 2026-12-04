@@ -249,8 +249,9 @@ private fun BytecodePatchContext.applyRowBind(bridge: MutableClass, message: Mes
     val call = "invoke-static { v${shape.labelRegister}, v${shape.messageRegister} }, " +
         "$BRIDGE_TYPE->$BRIDGE_READ_COUNT_BOUND$bridgeDescriptor"
     // 後ろの位置から入れ、先に入れた命令で前の index がずれないようにします。
-    match.method.addInstructions(shape.hiddenInjectionIndex, call)
-    match.method.addInstructions(shape.shownInjectionIndex, call)
+    shape.injectionIndices.forEach { index ->
+        match.method.addInstructions(index, call)
+    }
 
     recordFeatureStatus(ROW_BIND_PATCH_IDS, 1, 1, "ReadersReadCountBindInjected")
 }
@@ -388,7 +389,7 @@ private fun BytecodePatchContext.applyContextMenu(bridge: MutableClass, message:
         }
     }
     val params = contextMenuParams(method, message.type)
-    if (shape == null || params == null || implementation == null) {
+    if (implementation == null || shape == null || params == null) {
         recordUnsafeFeatureStatus(CONTEXT_MENU_PATCH_IDS, 1, 1, "ReadersContextMenuShapeMismatch")
         return
     }

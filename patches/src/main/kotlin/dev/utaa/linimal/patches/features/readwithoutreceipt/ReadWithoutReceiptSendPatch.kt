@@ -141,10 +141,12 @@ internal fun readWithoutReceiptSendSites(method: Method, requestType: String): L
     return instructions.withIndex().mapNotNull { (index, instruction) ->
         val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference ?: return@mapNotNull null
         val args = instruction as? FiveRegisterInstruction ?: return@mapNotNull null
-        // 投入 API は (request, callback, Z)V。Z は送信 task へ渡るだけなので、値は判定に使いません。
+        // 投入 API は (request, callback, option)V。第 3 引数は 26.16.0 では Z、26.19.2 では StateFlow 型ですが
+        // 値は判定に使わないため、非 wide な単一 register 引数であることを確認します。
+        val thirdParam = reference.parameterTypes.getOrNull(2)?.toString()
         if (instruction.opcode != Opcode.INVOKE_VIRTUAL || reference.returnType != "V" ||
             reference.parameterTypes.size != 3 || reference.parameterTypes[0] != requestType ||
-            reference.parameterTypes[2] != "Z" ||
+            (thirdParam != "Z" && thirdParam?.startsWith("L") != true) ||
             args.registerCount != 4 || args.registerD >= implementation.registerCount ||
             instructions.getOrNull(index + 1)?.opcode != Opcode.RETURN_VOID ||
             isDivertedInjectionIndex(instructions, index + 1, exceptionHandlerAddresses(implementation))) return@mapNotNull null

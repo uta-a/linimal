@@ -79,11 +79,20 @@ internal fun isManualReadPointGetter(method: Method): Boolean {
     fun has(owner: String, name: String, parameters: List<String>, result: String) = calls.any {
         it.definingClass == owner && it.name == name && it.parameterTypes == parameters && it.returnType == result
     }
+    val hasListQuery = calls.count {
+        (it.parameterTypes == listOf("J", STRING, STRING) || it.parameterTypes == listOf("I", STRING, STRING, "J")) &&
+            it.returnType == "Ljava/util/List;"
+    } == 1
+    val hasLongGetterCall = calls.count { it.parameterTypes.isEmpty() && it.returnType == "J" } == 1
+    val hasLongFieldRead = instructions.count { instruction ->
+        instruction.opcode == Opcode.IGET_WIDE &&
+            ((instruction as? ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.type == "J"
+    } == 1
     return has("Ljava/lang/Long;", "parseLong", listOf(STRING), "J") &&
         has("Ljava/util/List;", "isEmpty", emptyList(), "Z") &&
         has("Ljava/util/List;", "get", listOf("I"), "Ljava/lang/Object;") &&
-        calls.count { it.parameterTypes == listOf("J", STRING, STRING) && it.returnType == "Ljava/util/List;" } == 1 &&
-        calls.count { it.parameterTypes.isEmpty() && it.returnType == "J" } == 1 &&
+        hasListQuery &&
+        (hasLongGetterCall || hasLongFieldRead) &&
         instructions.count { it.opcode == Opcode.RETURN_WIDE } == 2
 }
 

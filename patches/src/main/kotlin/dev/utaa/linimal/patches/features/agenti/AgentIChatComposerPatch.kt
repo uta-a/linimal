@@ -40,9 +40,9 @@ import dev.utaa.linimal.patches.util.instructionAddress
 private const val VIEW = "Landroid/view/View;"
 private const val VIEW_STUB = "Landroid/view/ViewStub;"
 private const val COMPOSE_VIEW = "Landroidx/compose/ui/platform/ComposeView;"
-private const val VIEW_BINDING = "Lte/a;"
-private const val VIEW_BINDING_FIND_VIEW = "Leo8/m;"
-private const val FRAGMENT_ACTIVITY = "Landroidx/fragment/app/b0;"
+private const val VIEW_BINDING = "Lkf/a;"
+private const val VIEW_BINDING_FIND_VIEW = "Lkf/b;"
+private const val FRAGMENT_ACTIVITY = "Landroidx/fragment/app/b1;"
 private const val AI_TALK_CONTROLLER =
     "Lcom/linecorp/line/chat/ui/impl/message/input/aitalksuggestion/a;"
 private const val MESSAGE_INPUT_SOURCE = "MessageInputViewControllerImpl.kt"
@@ -61,11 +61,11 @@ private const val AGENT_I_CHAT_COMPOSER_CHIP_BAR_HOOK =
 private val aiTalkControllerConstructorParameters = listOf(
     FRAGMENT_ACTIVITY,
     VIEW_STUB,
-    "Lzm1/a;",
-    "Lkn1/b;",
-    "Lmd1/b;",
+    "Lcp1/b;",
+    "Lpp1/m;",
+    "Lgf1/b;",
     "Ljava/lang/String;",
-    "Li81/c;",
+    "Lda1/c;",
 )
 
 /**
@@ -547,17 +547,60 @@ private fun isChipBarSupply(
     ) {
         return false
     }
-    // null 側は if-eqz の分岐先から一本道で `const/4 argument, 0` に着く必要があります。hook が null を返した
-    // ときに、LINE 自身の「chip bar なし」の引数供給へ確実に合流させるためです。
+    // null 側は if-eqz の分岐先から一本道で `const/4 argument, 0`（または 0 固定 register からの move-object）に
+    // 着く必要があります。hook が null を返したときに、LINE 自身の「chip bar なし」の引数供給へ確実に合流させるためです。
     val nullTargetAddress = branchTargetAddress(instructions, index + 2) ?: return false
     val nullTarget = instructions.indices.firstOrNull { instructionAddress(instructions, it) == nullTargetAddress }
         ?: return false
     return (holderInitIndex + 2 until controllerCallIndex).any { candidate ->
-        val instruction = instructions[candidate]
-        instruction.opcode == Opcode.CONST_4 &&
-            (instruction as? OneRegisterInstruction)?.registerA == chipBarArgumentRegister &&
-            (instruction as? NarrowLiteralInstruction)?.narrowLiteral == 0 &&
+        isNullArgumentSupply(instructions, index, candidate, chipBarArgumentRegister) &&
             unconditionalPathAliases(instructions, nullTarget, candidate, emptySet()) != null
+    }
+}
+
+private fun isNullArgumentSupply(
+    instructions: List<Instruction>,
+    accessorIndex: Int,
+    candidateIndex: Int,
+    argumentRegister: Int,
+): Boolean {
+    val instruction = instructions[candidateIndex]
+    if (
+        instruction.opcode == Opcode.CONST_4 &&
+        (instruction as? OneRegisterInstruction)?.registerA == argumentRegister &&
+        (instruction as? NarrowLiteralInstruction)?.narrowLiteral == 0
+    ) {
+        return true
+    }
+    val move = instruction as? TwoRegisterInstruction ?: return false
+    if (
+        (instruction.opcode != Opcode.MOVE_OBJECT && instruction.opcode != Opcode.MOVE_OBJECT_FROM16) ||
+        move.registerA != argumentRegister
+    ) {
+        return false
+    }
+    val sourceRegister = move.registerB
+    val priorWrites = (0 until candidateIndex).filter { writesRegister(instructions[it], sourceRegister) }
+    val singleWrite = priorWrites.singleOrNull() ?: return false
+    val writeInstruction = instructions[singleWrite]
+    if (
+        singleWrite >= accessorIndex ||
+        writeInstruction.opcode != Opcode.CONST_4 ||
+        (writeInstruction as? NarrowLiteralInstruction)?.narrowLiteral != 0
+    ) {
+        return false
+    }
+    // candidate 以降で sourceRegister が再利用されていても、candidate 以前へ戻る分岐がなければ到達できません。
+    val hasLaterWrite = (candidateIndex + 1 until instructions.size).any {
+        writesRegister(instructions[it], sourceRegister)
+    }
+    if (!hasLaterWrite) {
+        return true
+    }
+    val candidateAddress = instructionAddress(instructions, candidateIndex)
+    return (candidateIndex + 1 until instructions.size).none { index ->
+        val target = branchTargetAddress(instructions, index)
+        target != null && target <= candidateAddress
     }
 }
 

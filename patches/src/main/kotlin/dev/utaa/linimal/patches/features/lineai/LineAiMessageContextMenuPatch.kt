@@ -34,11 +34,11 @@ import dev.utaa.linimal.patches.util.instructionAddress
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
 
 private const val CONTEXT = "Landroid/content/Context;"
-private const val CONTEXT_MENU_ITEM = "Lxc1/c;"
-private const val CONTEXT_MENU_MODEL = "Lfm1/d1;"
-private const val CONTEXT_MENU_MAPPER = "Lfm1/g;"
-private const val CONTEXT_MENU_CALLBACK = "Lfm1/k0;"
-private const val LINE_AI_ENTRY_SOURCE = "Ljz1/a;"
+private const val CONTEXT_MENU_ITEM = "Lre1/c;"
+private const val CONTEXT_MENU_MODEL = "Leo1/e1;"
+private const val CONTEXT_MENU_MAPPER = "Leo1/g;"
+private const val CONTEXT_MENU_CALLBACK = "Leo1/l0;"
+private const val LINE_AI_ENTRY_SOURCE = "Lx22/a;"
 private const val LINE_AI_CONTEXT_SOURCE_VALUE = "chatroom_context_menu"
 private const val LINE_AI_CONTEXT_HOOK =
     "Ldev/utaa/linimal/extension/features/lineai/LineAiMessageContextMenuHooks;->adjustAvailability(Z)Z"

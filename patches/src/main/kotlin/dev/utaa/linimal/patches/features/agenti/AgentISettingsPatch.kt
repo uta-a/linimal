@@ -31,8 +31,8 @@ import dev.utaa.linimal.patches.util.hasDebugMetadata
 
 private const val SETTINGS_AGENT_I_TITLE_NAME = "line_settings_title_agenti"
 private const val SETTINGS_LINE_AI_SERVICES_TITLE_NAME = "line_settings_title_lineaiservices"
-private const val SETTINGS_ITEM = "Lec5/b0;"
-private const val SETTINGS_TARGET = "Lac5/s0;"
+private const val SETTINGS_ITEM = "Lti5/b0;"
+private const val SETTINGS_TARGET = "Lpi5/n0;"
 private const val SETTINGS_TARGET_LINE_AI_SERVICE = "TARGET_LINE_AI_SERVICE"
 private const val MAIN_SETTINGS_CATEGORY_SOURCE = "LineUserMainSettingsCategory.kt"
 private const val SETTINGS_HOOK =
@@ -73,13 +73,13 @@ private val settingsAgentActionFingerprint = Fingerprint(
         ),
         methodCall(
             definingClass = "Lcom/linecorp/line/settings/main/LineUserMainSettingsFragment;",
-            name = "m4",
-            parameters = listOf("Lti8/c;"),
+            name = "Y3",
+            parameters = listOf("Lhc8/c;"),
             returnType = "V",
             opcode = Opcode.INVOKE_STATIC,
         ),
     ),
-    custom = { _, classDef -> classDef.interfaces.contains("Lnt8/l;") },
+    custom = { _, classDef -> classDef.interfaces.contains("Lcn8/l;") },
 )
 
 /**
@@ -92,15 +92,15 @@ private val settingsVisibilityPredicateFingerprint = Fingerprint(
     parameters = listOf("Ljava/lang/Object;"),
     filters = listOf(
         methodCall(
-            definingClass = "Lao0/f;",
+            definingClass = "Lcp0/g;",
             name = "isEnabled",
             returnType = "Z",
             opcode = Opcode.INVOKE_INTERFACE,
         ),
         methodCall(
-            definingClass = "Lfo0/s;",
+            definingClass = "Lgp0/r;",
             name = "a",
-            parameters = listOf("Lya5/t2;"),
+            parameters = listOf("Lnh5/o2;"),
             returnType = "Z",
             opcode = Opcode.INVOKE_STATIC,
         ),

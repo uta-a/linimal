@@ -213,7 +213,8 @@ internal fun resolveFunction2(composerImplClass: ClassDef): String? =
         ?.toString()
 
 /**
- * `androidx.compose.ui.Modifier` の 3 メソッド構成 `(Self)Self`, `(Object, Function2)Object`, `(Function1)Z`
+ * `androidx.compose.ui.Modifier` の 3 メソッド構成 `(Self)Self`, `(Object, Function2)Object`
+ * （R8 の引数並替えで `(Function2, Object)Object` になる場合を含む）, `(Function1)Z`
  * に一致するか判定し、一致すれば `Function1` の型名を返します。
  */
 internal fun matchModifierInterface(classDef: ClassDef, function2Type: String): String? {
@@ -227,8 +228,9 @@ internal fun matchModifierInterface(classDef: ClassDef, function2Type: String): 
             method.parameterTypes.map(CharSequence::toString) == listOf(classDef.type)
     } == 1
     val hasFoldIn = methods.count { method ->
+        val params = method.parameterTypes.map(CharSequence::toString)
         method.returnType == OBJECT &&
-            method.parameterTypes.map(CharSequence::toString) == listOf(OBJECT, function2Type)
+            (params == listOf(OBJECT, function2Type) || params == listOf(function2Type, OBJECT))
     } == 1
     val anyMethod = methods.singleOrNull { method ->
         method.returnType == BOOLEAN &&

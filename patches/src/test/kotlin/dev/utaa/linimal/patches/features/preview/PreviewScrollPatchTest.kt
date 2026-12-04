@@ -5,6 +5,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10t
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction12x
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc
@@ -36,6 +37,15 @@ class PreviewScrollPatchTest {
     @Test
     fun `policy result reaches preview model without changing other arguments`() {
         assertEquals(PreviewScrollInjection(3, 9), previewScrollInjection(body()))
+    }
+
+    @Test
+    fun `policy result copied via a single move into the constructor slot is accepted`() {
+        val code = body().apply {
+            this[2] = ImmutableInstruction11x(Opcode.MOVE_RESULT, 10)
+            this[3] = ImmutableInstruction12x(Opcode.MOVE, 9, 10)
+        }
+        assertEquals(PreviewScrollInjection(3, 10), previewScrollInjection(code))
     }
 
     @Test

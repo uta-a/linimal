@@ -46,11 +46,12 @@ private val premiumItemConstructorParameters = listOf(
     "Ljava/lang/Integer;",
     "I",
     "I",
-    "Lnt8/p;",
-    "Lnt8/l;",
-    "Lec5/g1\$b;",
-    "Lnt8/p;",
-    "Lnt8/p;",
+    "Lcn8/p;",
+    "Lcn8/l;",
+    "Lti5/g1\$b;",
+    "Lcn8/p;",
+    "Lcn8/p;",
+    "Lcn8/p;",
 )
 
 /**
