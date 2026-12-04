@@ -78,7 +78,11 @@ internal fun parsePublicXml(input: InputStream): Map<Pair<String, String>, Int> 
             val name = attributes.getValue("name")?.takeIf { it.isNotEmpty() } ?: return
             val rawId = attributes.getValue("id")?.takeIf { it.isNotEmpty() } ?: return
             val id = parseResourceId(rawId) ?: return
-            parsed[type to name] = id
+            val key = type to name
+            val existing = parsed.putIfAbsent(key, id)
+            require(existing == null || existing == id) {
+                "Duplicate public.xml entry ($type/$name) with conflicting IDs: $existing vs $id"
+            }
         }
     }
     factory.newSAXParser().parse(input, handler)

@@ -21,12 +21,12 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.VOID
 import dev.utaa.linimal.patches.util.hasDebugMetadata
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 import dev.utaa.linimal.patches.util.composeSkipReachesGroupEnd
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val HOME_FEATURED_COLLECTIONS_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeFeaturedCollectionsHooks;->shouldSuppress()Z"
@@ -84,7 +84,7 @@ val homeFeaturedCollectionsPatch = bytecodePatch(
     dependsOn(amoledThemeResourcePatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
         val feedModuleState = compose?.let { resolveHomeFeedModuleState(it) }
         if (compose == null || feedModuleState == null) {
             patchStatusCollector.record(
@@ -245,7 +245,7 @@ internal data class HomeFeaturedCollectionsGate(
     val shouldExecuteRegister: Int,
 )
 
-private fun homeFeaturedCollectionsGate(method: Method, compose: ComposeRuntimeTypes): HomeFeaturedCollectionsGate? {
+private fun homeFeaturedCollectionsGate(method: Method, compose: ComposeCoreRuntimeTypes): HomeFeaturedCollectionsGate? {
     val implementation = method.implementation ?: return null
     return homeFeaturedCollectionsGateShape(
         instructions = implementation.instructions.toList(),
@@ -264,7 +264,7 @@ private fun homeFeaturedCollectionsGate(method: Method, compose: ComposeRuntimeT
 internal fun homeFeaturedCollectionsGateShape(
     instructions: List<Instruction>,
     hasTryBlocks: Boolean,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ): HomeFeaturedCollectionsGate? {
     if (hasTryBlocks) {
         return null

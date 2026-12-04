@@ -244,6 +244,7 @@ internal fun smartChannelSuppressionRecord(
     actualTargetCount = actualTargetCount,
     reason = when {
         actualTargetCount == SMART_CHANNEL_TARGET_COUNT -> "SmartChannelFrameAndBindGuarded"
+        actualTargetCount == 0 -> "SmartChannelTargetsNotFound"
         !frameGateApplied -> "SmartChannelFrameGateMissing"
         else -> "SmartChannelTargetPartial"
     },
@@ -283,6 +284,7 @@ private fun planPlacementUiStateGuard(match: Match): SmartChannelInjection? {
         scratchWrite == null ||
         scratchWrite.registerA !in 0..15 ||
         scratchWrite.registerA == frameRead.registerA ||
+        scratchWrite.registerB == scratchWrite.registerA ||
         isDivertedInjectionIndex(instructions, frameIndex + 2, exceptionHandlerAddresses(implementation))
     ) {
         return null

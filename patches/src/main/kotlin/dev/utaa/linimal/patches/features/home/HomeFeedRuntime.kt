@@ -6,7 +6,7 @@ import app.morphe.patcher.patch.BytecodePatchContext
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.INT
 import dev.utaa.linimal.patches.util.STRING
 import dev.utaa.linimal.patches.util.VOID
@@ -17,7 +17,7 @@ private const val MATOME_PAYLOAD_ANCHOR = "GcsHomeFeedMatomeSingle(item="
  * Home26 Feed の各 module renderer が共通で受け取る feed module state interface（26.16.0 では `Lsg2/h;`）を、
  * `GcsHomeFeedMatomeSingle` の renderer シグネチャ `(String, payload, state, Composer, int)V` から導出します。
  */
-internal fun BytecodePatchContext.resolveHomeFeedModuleState(compose: ComposeRuntimeTypes): String? {
+internal fun BytecodePatchContext.resolveHomeFeedModuleState(compose: ComposeCoreRuntimeTypes): String? {
     val payloadType = Fingerprint(strings = listOf(MATOME_PAYLOAD_ANCHOR))
         .matchAllOrNull()
         .orEmpty()

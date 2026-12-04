@@ -49,7 +49,7 @@ private const val MAIN_TAB_HOOKS = "Ldev/utaa/linimal/extension/features/MainTab
 /** MainActivityTabManager の constructor が、保存した位置を読む Bundle key。 */
 private const val POSITION_BUNDLE_KEY = "MainActivityTabManager.currentPosition"
 
-/** 注入先の数。下部ボタンの位置、ウォレット tooltip、復元する位置、他画面から開くタブの 4 か所です。 */
+/** 注入先の数。下部ボタンの位置・ウォレット tooltip・復元位置・タブ要求・page factory・page id・復元 page リセットの 7 か所です。 */
 private const val TARGET_COUNT = 7
 
 /** 非 range の `invoke` に渡せる register の上限（v15）。 */
@@ -588,7 +588,22 @@ val mainTabsPatch = bytecodePatch(
             miniId = miniId,
             commerceId = commerceId,
             commerceTwId = commerceTwId,
-        ).matchAllOrNull().orEmpty()
+        ).matchAllOrNull().orEmpty().ifEmpty {
+            // public.xml に bnb_timeline が残っているが enum から VOOM が削除された版では timeline なしで再試行します。
+            if (timelineId != null) {
+                mainTabDescriptorFingerprint(
+                    timelineId = null,
+                    newsId = newsId,
+                    newsRowId = newsRowId,
+                    walletId = walletId,
+                    miniId = miniId,
+                    commerceId = commerceId,
+                    commerceTwId = commerceTwId,
+                ).matchAllOrNull().orEmpty()
+            } else {
+                emptyList()
+            }
+        }
         if (descriptorMatches.size != 1) {
             recordUnappliedFeatureStatus(
                 mainTabPatchIds, TARGET_COUNT, descriptorMatches.size, "MainTabDescriptorNotUnique",

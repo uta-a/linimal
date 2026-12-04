@@ -43,7 +43,7 @@ class HomeRecentHistoryPatchTest {
     fun `only the recent history card renderer parameter order is accepted`() {
         assertTrue(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf(RECENT_HISTORY_CARD, "Ljava/util/List;", "I", "I", "Lj3/r;", "I")),
+                renderer(listOf(RECENT_HISTORY_CARD, "Ljava/util/List;", "I", "I", SAMPLE_COMPOSE.composer, "I")),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -51,7 +51,7 @@ class HomeRecentHistoryPatchTest {
         // 引数が増減しても、先頭の内容型と末尾の composer・changed の位置だけを見ます。
         assertTrue(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf(RECENT_HISTORY_CARD, "Lj3/r;", "I")),
+                renderer(listOf(RECENT_HISTORY_CARD, SAMPLE_COMPOSE.composer, "I")),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -59,7 +59,7 @@ class HomeRecentHistoryPatchTest {
         // 隣に並ぶ「サービス」card は別の内容型を取るため、対象外です。
         assertFalse(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf(FIXED_SERVICE_CARD, "Ljava/util/List;", "Lj3/r;", "I")),
+                renderer(listOf(FIXED_SERVICE_CARD, "Ljava/util/List;", SAMPLE_COMPOSE.composer, "I")),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -67,21 +67,21 @@ class HomeRecentHistoryPatchTest {
         // 内容型を第 1 引数に取らないものは、card 本体の renderer ではありません。
         assertFalse(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf("Ljava/lang/String;", RECENT_HISTORY_CARD, "Lj3/r;", "I")),
+                renderer(listOf("Ljava/lang/String;", RECENT_HISTORY_CARD, SAMPLE_COMPOSE.composer, "I")),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf(RECENT_HISTORY_CARD, "Lj3/r;")),
+                renderer(listOf(RECENT_HISTORY_CARD, SAMPLE_COMPOSE.composer)),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isRecentHistoryCardRendererSignature(
-                renderer(listOf(RECENT_HISTORY_CARD, "I", "Lj3/r;")),
+                renderer(listOf(RECENT_HISTORY_CARD, "I", SAMPLE_COMPOSE.composer)),
                 RECENT_HISTORY_CARD,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -186,12 +186,12 @@ class HomeRecentHistoryPatchTest {
         shouldExecuteRegister: Int,
         skipToGroupEndCount: Int = 1,
     ): List<Instruction> = buildList {
-        add(composerCall("A", listOf("I", "Z"), "Z"))
+        add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z"))
         add(ImmutableInstruction11x(Opcode.MOVE_RESULT, shouldExecuteRegister))
         add(ImmutableInstruction21t(Opcode.IF_EQZ, shouldExecuteRegister, 3))
         add(ImmutableInstruction10x(Opcode.NOP))
-        repeat(skipToGroupEndCount) { add(composerCall("l", emptyList(), "V")) }
-        add(composerCall("Z", emptyList(), "Lj3/p3;"))
+        repeat(skipToGroupEndCount) { add(composerCall(SAMPLE_COMPOSE.skipToGroupEndMethod, emptyList(), "V")) }
+        add(composerCall(SAMPLE_COMPOSE.endRestartGroupMethod, emptyList(), SAMPLE_COMPOSE.endRestartGroupResult))
     }
 
     private fun composerCall(
@@ -202,7 +202,7 @@ class HomeRecentHistoryPatchTest {
         Opcode.INVOKE_VIRTUAL,
         1,
         6, 0, 0, 0, 0,
-        ImmutableMethodReference("Lj3/d1;", name, parameters, returnType),
+        ImmutableMethodReference(SAMPLE_COMPOSE.composerImpl, name, parameters, returnType),
     )
 
     private companion object {

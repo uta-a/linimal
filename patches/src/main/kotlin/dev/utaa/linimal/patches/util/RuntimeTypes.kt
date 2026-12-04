@@ -13,30 +13,59 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.value.StringEncodedValue
 
+import java.util.Optional
+import java.util.WeakHashMap
+
 private const val SKIP_TO_GROUP_END_MARKER = "No nodes can be emitted before calling skipAndEndGroup"
 private const val CREATE_NODE_MARKER = "createNode() can only be called when inserting"
 private const val RECOMPOSE_MARKER = "Compose:recompose"
 private const val ARRAY_LIST = "Ljava/util/ArrayList;"
 
 /**
- * 難読化された Jetpack Compose / Kotlin 関数型の参照一式。
+ * Compose の Composer 周辺（`Composer` / `ComposerImpl` / 各種メソッドと `Function0`・`Function2`）の
+ * 最小セット。`ComposerImpl` 単体から解決でき、全 DEX 走査を必要としません。
+ */
+internal interface ComposeCoreRuntimeTypes {
+    val composer: String
+    val composerImpl: String
+    val shouldExecuteMethod: String
+    val skipToGroupEndMethod: String
+    val endRestartGroupMethod: String
+    val endRestartGroupResult: String
+    val function0: String
+    val function2: String
+}
+
+private data class ComposeCoreRuntimeTypesImpl(
+    override val composer: String,
+    override val composerImpl: String,
+    override val shouldExecuteMethod: String,
+    override val skipToGroupEndMethod: String,
+    override val endRestartGroupMethod: String,
+    override val endRestartGroupResult: String,
+    override val function0: String,
+    override val function2: String,
+) : ComposeCoreRuntimeTypes
+
+/**
+ * 難読化された Jetpack Compose / Kotlin 関数型の拡張セット（最小セット + `Modifier`・`Function1`・`Function3`）。
  *
  * <p>LINE 26.16.0 以降では Compose と Kotlin 標準ライブラリも難読化されるため、
  * `Lj3/d1;` のような短い名前を各パッチへ直書きせず、不変な文字列と型構造から実行時に導出します。</p>
  */
 internal data class ComposeRuntimeTypes(
-    val composer: String,
-    val composerImpl: String,
-    val shouldExecuteMethod: String,
-    val skipToGroupEndMethod: String,
-    val endRestartGroupMethod: String,
-    val endRestartGroupResult: String,
+    override val composer: String,
+    override val composerImpl: String,
+    override val shouldExecuteMethod: String,
+    override val skipToGroupEndMethod: String,
+    override val endRestartGroupMethod: String,
+    override val endRestartGroupResult: String,
     val modifier: String,
-    val function0: String,
+    override val function0: String,
     val function1: String,
-    val function2: String,
+    override val function2: String,
     val function3: String,
-)
+) : ComposeCoreRuntimeTypes
 
 /**
  * Kotlin coroutine の `@DebugMetadata` を、アノテーション型名（難読化される）に依存せず
@@ -89,11 +118,25 @@ private val skipToGroupEndFingerprint = Fingerprint(
     strings = listOf(SKIP_TO_GROUP_END_MARKER),
 )
 
+private val composeCoreCache = WeakHashMap<BytecodePatchContext, Optional<ComposeCoreRuntimeTypes>>()
+private val composeFullCache = WeakHashMap<BytecodePatchContext, Optional<ComposeRuntimeTypes>>()
+
 /**
- * 対象 DEX から Compose / Kotlin 関数型の難読化名を一意に導出します。
- * 1 つでも一意に定まらない場合は null を返し、呼び出し側のパッチは何も変更しません。
+ * `ComposerImpl` 単体から解決できる最小セットを導出し、`BytecodePatchContext` 単位でメモ化します。
+ * `Modifier` や `Function3` の変化に影響されません。
  */
-internal fun BytecodePatchContext.resolveComposeRuntimeTypes(): ComposeRuntimeTypes? {
+internal fun BytecodePatchContext.resolveComposeCoreRuntimeTypes(): ComposeCoreRuntimeTypes? {
+    synchronized(composeCoreCache) {
+        composeCoreCache[this]?.let { return it.orElse(null) }
+    }
+    val resolved = computeComposeCoreRuntimeTypes()
+    synchronized(composeCoreCache) {
+        composeCoreCache[this] = Optional.ofNullable(resolved)
+    }
+    return resolved
+}
+
+private fun BytecodePatchContext.computeComposeCoreRuntimeTypes(): ComposeCoreRuntimeTypes? {
     val skipMatch = skipToGroupEndFingerprint.matchAllOrNull().orEmpty().singleOrNull() ?: return null
     val composerImplClass = skipMatch.originalClassDef
     val composerImpl = composerImplClass.type
@@ -105,13 +148,42 @@ internal fun BytecodePatchContext.resolveComposeRuntimeTypes(): ComposeRuntimeTy
     val function0 = resolveFunction0(composerImplClass) ?: return null
     val function2 = resolveFunction2(composerImplClass) ?: return null
 
-    val kotlinFunctionBase = classDefByOrNull(function0)?.interfaces?.singleOrNull() ?: return null
+    return ComposeCoreRuntimeTypesImpl(
+        composer = composer,
+        composerImpl = composerImpl,
+        shouldExecuteMethod = shouldExecuteMethod,
+        skipToGroupEndMethod = skipToGroupEndMethod,
+        endRestartGroupMethod = endRestartGroup.first,
+        endRestartGroupResult = endRestartGroup.second,
+        function0 = function0,
+        function2 = function2,
+    )
+}
+
+/**
+ * 対象 DEX から Compose / Kotlin 関数型の難読化名を一意に導出し、`BytecodePatchContext` 単位でメモ化します。
+ * 1 つでも一意に定まらない場合は null を返し、呼び出し側のパッチは何も変更しません。
+ */
+internal fun BytecodePatchContext.resolveComposeRuntimeTypes(): ComposeRuntimeTypes? {
+    synchronized(composeFullCache) {
+        composeFullCache[this]?.let { return it.orElse(null) }
+    }
+    val resolved = computeComposeRuntimeTypes()
+    synchronized(composeFullCache) {
+        composeFullCache[this] = Optional.ofNullable(resolved)
+    }
+    return resolved
+}
+
+private fun BytecodePatchContext.computeComposeRuntimeTypes(): ComposeRuntimeTypes? {
+    val core = resolveComposeCoreRuntimeTypes() ?: return null
+    val kotlinFunctionBase = classDefByOrNull(core.function0)?.interfaces?.singleOrNull() ?: return null
 
     val modifierCandidates = mutableListOf<Pair<String, String>>()
     val function3Candidates = mutableListOf<String>()
     classDefForEach { classDef ->
         if (!AccessFlags.INTERFACE.isSet(classDef.accessFlags)) return@classDefForEach
-        matchModifierInterface(classDef, function2)?.let { function1 ->
+        matchModifierInterface(classDef, core.function2)?.let { function1 ->
             modifierCandidates += classDef.type to function1
         }
         if (isFunctionInterface(classDef, kotlinFunctionBase, arity = 3)) {
@@ -122,16 +194,16 @@ internal fun BytecodePatchContext.resolveComposeRuntimeTypes(): ComposeRuntimeTy
     val function3 = function3Candidates.singleOrNull() ?: return null
 
     return ComposeRuntimeTypes(
-        composer = composer,
-        composerImpl = composerImpl,
-        shouldExecuteMethod = shouldExecuteMethod,
-        skipToGroupEndMethod = skipToGroupEndMethod,
-        endRestartGroupMethod = endRestartGroup.first,
-        endRestartGroupResult = endRestartGroup.second,
+        composer = core.composer,
+        composerImpl = core.composerImpl,
+        shouldExecuteMethod = core.shouldExecuteMethod,
+        skipToGroupEndMethod = core.skipToGroupEndMethod,
+        endRestartGroupMethod = core.endRestartGroupMethod,
+        endRestartGroupResult = core.endRestartGroupResult,
         modifier = modifier,
-        function0 = function0,
+        function0 = core.function0,
         function1 = function1,
-        function2 = function2,
+        function2 = core.function2,
         function3 = function3,
     )
 }

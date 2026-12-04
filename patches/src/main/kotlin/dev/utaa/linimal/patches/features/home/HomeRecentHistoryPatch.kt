@@ -19,13 +19,13 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.INT
 import dev.utaa.linimal.patches.util.VOID
 import dev.utaa.linimal.patches.util.hasDebugMetadata
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 import dev.utaa.linimal.patches.util.composeSkipReachesGroupEnd
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val HOME_RECENT_HISTORY_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeRecentHistoryHooks;->shouldSuppress()Z"
@@ -111,7 +111,7 @@ val homeRecentHistoryPatch = bytecodePatch(
     dependsOn(homeFeaturedCollectionsPatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
         if (compose == null) {
             patchStatusCollector.record(
                 homeRecentHistoryUnappliedRecord(0, "HomeRecentHistoryRuntimeTypesNotResolved"),
@@ -274,7 +274,7 @@ internal data class HomeRecentHistoryGate(
     val shouldExecuteRegister: Int,
 )
 
-private fun homeRecentHistoryGate(method: Method, compose: ComposeRuntimeTypes): HomeRecentHistoryGate? {
+private fun homeRecentHistoryGate(method: Method, compose: ComposeCoreRuntimeTypes): HomeRecentHistoryGate? {
     val implementation = method.implementation ?: return null
     return homeRecentHistoryGateShape(
         instructions = implementation.instructions.toList(),
@@ -293,7 +293,7 @@ private fun homeRecentHistoryGate(method: Method, compose: ComposeRuntimeTypes):
 internal fun homeRecentHistoryGateShape(
     instructions: List<Instruction>,
     hasTryBlocks: Boolean,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ): HomeRecentHistoryGate? {
     if (hasTryBlocks) {
         return null

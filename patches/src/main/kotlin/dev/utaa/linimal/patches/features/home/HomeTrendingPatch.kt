@@ -19,11 +19,11 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.VOID
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 import dev.utaa.linimal.patches.util.composeSkipReachesGroupEnd
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val HOME_TRENDING_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeTrendingHooks;->shouldSuppress()Z"
@@ -49,7 +49,7 @@ private val matomeSinglePayloadFingerprint = Fingerprint(strings = listOf(MATOME
 private fun matomeRendererFingerprint(
     payloadType: String,
     feedModuleState: String,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ) = Fingerprint(
     returnType = VOID,
     custom = { method, _ -> isMatomeModuleRendererSignature(method, payloadType, feedModuleState, compose.composer) },
@@ -102,7 +102,7 @@ val homeTrendingPatch = bytecodePatch(
     dependsOn(homeContentsRecommendationPatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
         val feedModuleState = compose?.let { resolveHomeFeedModuleState(it) }
         if (compose == null || feedModuleState == null) {
             patchStatusCollector.record(
@@ -206,7 +206,7 @@ internal data class HomeTrendingModuleGate(
     val shouldExecuteRegister: Int,
 )
 
-private fun homeTrendingModuleGate(method: Method, compose: ComposeRuntimeTypes): HomeTrendingModuleGate? {
+private fun homeTrendingModuleGate(method: Method, compose: ComposeCoreRuntimeTypes): HomeTrendingModuleGate? {
     val implementation = method.implementation ?: return null
     return homeTrendingModuleGateShape(
         instructions = implementation.instructions.toList(),
@@ -225,7 +225,7 @@ private fun homeTrendingModuleGate(method: Method, compose: ComposeRuntimeTypes)
 internal fun homeTrendingModuleGateShape(
     instructions: List<Instruction>,
     hasTryBlocks: Boolean,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ): HomeTrendingModuleGate? {
     if (hasTryBlocks) {
         return null

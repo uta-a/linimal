@@ -31,7 +31,7 @@ class HomeFeedLoadingIndicatorPatchTest {
         // (size, Modifier, Boolean, Composer, $$changed, $$default)
         assertTrue(
             isLdsSpinnerSignature(
-                renderer(listOf("Lexample/Size;", "Lb4/j;", "Z", "Lj3/r;", "I", "I")),
+                renderer(listOf("Lexample/Size;", SAMPLE_COMPOSE.modifier, "Z", SAMPLE_COMPOSE.composer, "I", "I")),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -39,7 +39,7 @@ class HomeFeedLoadingIndicatorPatchTest {
         // Material3 の確定進捗版はこの並びではありません。取り違えると実機で何も起きません。
         assertFalse(
             isLdsSpinnerSignature(
-                renderer(listOf("Lvb8/a;", "Lb4/j;", "J", "J", "I", "F", "Lvb8/l;", "Lj3/r;", "I")),
+                renderer(listOf("Lvb8/a;", SAMPLE_COMPOSE.modifier, "J", "J", "I", "F", "Lvb8/l;", SAMPLE_COMPOSE.composer, "I")),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -47,7 +47,7 @@ class HomeFeedLoadingIndicatorPatchTest {
         // Modifier / Boolean / Composer の位置が違えば対象外です。
         assertFalse(
             isLdsSpinnerSignature(
-                renderer(listOf("Lexample/Size;", "Z", "Lb4/j;", "Lj3/r;", "I", "I")),
+                renderer(listOf("Lexample/Size;", "Z", SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I", "I")),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -59,28 +59,28 @@ class HomeFeedLoadingIndicatorPatchTest {
         // 読み込み表示の renderer は view data を持たず、Modifier と Composer と $$changed だけを取ります。
         assertTrue(
             isLoadingIndicatorRendererSignature(
-                renderer(listOf("Lb4/j;", "Lj3/r;", "I")),
+                renderer(listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I")),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isLoadingIndicatorRendererSignature(
-                renderer(listOf("I", "Lj3/r;")),
+                renderer(listOf("I", SAMPLE_COMPOSE.composer)),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isLoadingIndicatorRendererSignature(
-                renderer(listOf("Lb4/j;", "Lj3/r;")),
+                renderer(listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer)),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isLoadingIndicatorRendererSignature(
-                renderer(listOf("Lb4/j;", "Lj3/r;", "I", "I")),
+                renderer(listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I", "I")),
                 SAMPLE_COMPOSE.modifier,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -176,12 +176,12 @@ class HomeFeedLoadingIndicatorPatchTest {
         shouldExecuteRegister: Int,
         skipToGroupEndCount: Int = 1,
     ): List<Instruction> = buildList {
-        add(composerCall("A", listOf("I", "Z"), "Z"))
+        add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z"))
         add(ImmutableInstruction11x(Opcode.MOVE_RESULT, shouldExecuteRegister))
         add(ImmutableInstruction21t(Opcode.IF_EQZ, shouldExecuteRegister, 3))
         add(ImmutableInstruction10x(Opcode.NOP))
-        repeat(skipToGroupEndCount) { add(composerCall("l", emptyList(), "V")) }
-        add(composerCall("Z", emptyList(), "Lj3/p3;"))
+        repeat(skipToGroupEndCount) { add(composerCall(SAMPLE_COMPOSE.skipToGroupEndMethod, emptyList(), "V")) }
+        add(composerCall(SAMPLE_COMPOSE.endRestartGroupMethod, emptyList(), SAMPLE_COMPOSE.endRestartGroupResult))
     }
 
     private fun composerCall(
@@ -192,7 +192,7 @@ class HomeFeedLoadingIndicatorPatchTest {
         Opcode.INVOKE_VIRTUAL,
         1,
         6, 0, 0, 0, 0,
-        ImmutableMethodReference("Lj3/d1;", name, parameters, returnType),
+        ImmutableMethodReference(SAMPLE_COMPOSE.composerImpl, name, parameters, returnType),
     )
 
     /**
@@ -201,12 +201,12 @@ class HomeFeedLoadingIndicatorPatchTest {
      */
     @Test
     fun `the caller matching key distinguishes overloads`() {
-        val modifierAndComposer = methodKey("Ldh2/p;", "a", listOf("Lb4/j;", "Lj3/r;", "I"), "V")
-        val composerOnly = methodKey("Ldh2/p;", "a", listOf("Lj3/r;", "I"), "V")
-        val differentReturn = methodKey("Ldh2/p;", "a", listOf("Lb4/j;", "Lj3/r;", "I"), "Ljava/lang/Object;")
+        val modifierAndComposer = methodKey("Ldh2/p;", "a", listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I"), "V")
+        val composerOnly = methodKey("Ldh2/p;", "a", listOf(SAMPLE_COMPOSE.composer, "I"), "V")
+        val differentReturn = methodKey("Ldh2/p;", "a", listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I"), "Ljava/lang/Object;")
 
         assertNotEquals(modifierAndComposer, composerOnly)
         assertNotEquals(modifierAndComposer, differentReturn)
-        assertEquals(modifierAndComposer, methodKey("Ldh2/p;", "a", listOf("Lb4/j;", "Lj3/r;", "I"), "V"))
+        assertEquals(modifierAndComposer, methodKey("Ldh2/p;", "a", listOf(SAMPLE_COMPOSE.modifier, SAMPLE_COMPOSE.composer, "I"), "V"))
     }
 }

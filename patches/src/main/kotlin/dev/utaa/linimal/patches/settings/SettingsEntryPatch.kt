@@ -19,7 +19,6 @@ import dev.utaa.linimal.patches.shared.Constants
 import dev.utaa.linimal.patches.status.PatchId
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
 
 private const val LIST_TYPE = "Ljava/util/List;"
 private const val OBJECT_ARRAY_TYPE = "[Ljava/lang/Object;"
@@ -50,12 +49,10 @@ internal val mainSettingsListFingerprint = Fingerprint(
 )
 
 /**
- * 設定項目モデルの constructor を、難読化名ではなく `SettingsEntryFactory.matchesModelShape` と
- * 同じ 14 引数の型構造で特定します。
+ * 設定項目モデルの constructor を、難読化名や Compose 型解決に依存せず
+ * `SettingsEntryFactory.matchesModelShape` と同じ 14 引数の型構造で特定します。
  */
 private fun settingsItemConstructorFingerprint(
-    function1: String,
-    function2: String,
     classLookup: (String) -> ClassDef?,
 ) = Fingerprint(
     name = "<init>",
@@ -63,24 +60,36 @@ private fun settingsItemConstructorFingerprint(
     returnType = "V",
     custom = { method, _ ->
         val params = method.parameterTypes.map(CharSequence::toString)
-        params.size == 14 &&
-            params[0] == "Ljava/lang/String;" &&
+        if (params.size != 14) return@Fingerprint false
+        val function2Type = params[3]
+        val function1Type = params[9]
+        params[0] == "Ljava/lang/String;" &&
             params[1] == "Ljava/lang/Integer;" &&
             params[2] == "I" &&
-            params[3] == function2 &&
-            params[4] == function2 &&
+            params[4] == function2Type &&
             params[5] == "Ljava/lang/Integer;" &&
-            params[6] == function2 &&
-            params[7] == function2 &&
+            params[6] == function2Type &&
+            params[7] == function2Type &&
             classLookup(params[8])?.superclass == ENUM_TYPE &&
-            params[9] == function1 &&
-            params[10] == function1 &&
+            params[10] == function1Type &&
             params[11].startsWith("L") &&
             classLookup(params[11])?.let { !AccessFlags.INTERFACE.isSet(it.accessFlags) } == true &&
-            params[12] == function2 &&
-            params[13] == "Z"
+            params[12] == function2Type &&
+            params[13] == "Z" &&
+            isFunctionArityInterface(classLookup(function1Type), arity = 1) &&
+            isFunctionArityInterface(classLookup(function2Type), arity = 2)
     },
 )
+
+private fun isFunctionArityInterface(classDef: ClassDef?, arity: Int): Boolean {
+    if (classDef == null || !AccessFlags.INTERFACE.isSet(classDef.accessFlags)) {
+        return false
+    }
+    val method = classDef.virtualMethods.singleOrNull() ?: return false
+    return method.returnType == "Ljava/lang/Object;" &&
+        method.parameterTypes.size == arity &&
+        method.parameterTypes.all { it.toString() == "Ljava/lang/Object;" }
+}
 
 /** LINE の既存項目を差し替えず、Linimal の設定項目を 1 件だけ追加します。 */
 val settingsEntryPatch = bytecodePatch(
@@ -98,14 +107,8 @@ val settingsEntryPatch = bytecodePatch(
     dependsOn(linimalSettingsResourcePatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
-        if (compose == null) {
-            settingsFailure("SettingsRuntimeTypesNotResolved", 0, "compose runtime types missing")
-        }
         val listMatches = mainSettingsListFingerprint.matchAllOrNull().orEmpty()
         val constructorMatches = settingsItemConstructorFingerprint(
-            function1 = compose.function1,
-            function2 = compose.function2,
             classLookup = { classDefByOrNull(it) },
         ).matchAllOrNull().orEmpty()
         val actualTargetCount = listMatches.size + constructorMatches.size

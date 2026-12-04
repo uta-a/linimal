@@ -19,12 +19,12 @@ import dev.utaa.linimal.patches.status.PatchStatus
 import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.INT
 import dev.utaa.linimal.patches.util.VOID
 import dev.utaa.linimal.patches.util.composeSkipReachesGroupEnd
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val HOME_FEED_LIVE_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeFeedLiveHooks;->shouldSuppress()Z"
@@ -42,7 +42,7 @@ internal const val HOME_FEED_LIVE_MARKER = "GcsHomeFeedLiveSingle(item="
 private fun liveRendererFingerprint(
     itemType: String,
     feedModuleState: String,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ) = Fingerprint(
     returnType = VOID,
     custom = { method, _ -> isHomeFeedLiveRendererSignature(method, itemType, feedModuleState, compose.composer) },
@@ -85,7 +85,7 @@ internal data class HomeFeedLiveGate(
 internal fun homeFeedLiveGateShape(
     instructions: List<Instruction>,
     hasTryBlocks: Boolean,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ): HomeFeedLiveGate? {
     if (hasTryBlocks) {
         return null
@@ -163,7 +163,7 @@ val homeFeedLivePatch = bytecodePatch(
     dependsOn(homeFeedPostCardsPatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
         val feedModuleState = compose?.let { resolveHomeFeedModuleState(it) }
         if (compose == null || feedModuleState == null) {
             patchStatusCollector.record(homeFeedLiveUnappliedRecord(0, "HomeFeedLiveRuntimeTypesNotResolved"))

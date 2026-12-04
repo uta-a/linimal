@@ -140,7 +140,10 @@ val premiumSettingsRowPatch = bytecodePatch(
         val itemModelMatches = premiumSettingsItemModelFingerprint(itemLayoutId).matchAllOrNull().orEmpty()
         if (itemModelMatches.size != 1) {
             patchStatusCollector.record(
-                premiumSettingsRowUnappliedRecord(0, "PremiumSettingsItemModelNotUnique"),
+                premiumSettingsRowUnappliedRecord(
+                    if (itemModelMatches.size > 1) PREMIUM_SETTINGS_ROW_TARGET_COUNT else 0,
+                    "PremiumSettingsItemModelNotUnique",
+                ),
             )
             return@execute
         }
@@ -151,7 +154,10 @@ val premiumSettingsRowPatch = bytecodePatch(
             .orEmpty()
         if (catalogMatches.size != 1) {
             patchStatusCollector.record(
-                premiumSettingsRowUnappliedRecord(0, "PremiumSettingsCatalogNotUnique"),
+                premiumSettingsRowUnappliedRecord(
+                    if (catalogMatches.size > 1) PREMIUM_SETTINGS_ROW_TARGET_COUNT else 0,
+                    "PremiumSettingsCatalogNotUnique",
+                ),
             )
             return@execute
         }

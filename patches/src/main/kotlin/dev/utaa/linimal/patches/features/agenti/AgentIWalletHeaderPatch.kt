@@ -24,7 +24,7 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
 import dev.utaa.linimal.patches.util.isSafeInjectionIndex
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val WALLET_HEADER_OWNER =
     "Lcom/linecorp/line/wallet/impl/v3/view/WalletV3GrandDesignHeaderView;"
@@ -79,10 +79,14 @@ val agentIWalletHeaderPatch = bytecodePatch(
     dependsOn(agentIHomeHeaderPatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
+        if (compose == null) {
+            recordWalletHeaderUnapplied(0, "AgentIWalletRuntimeTypesNotResolved")
+            return@execute
+        }
         val iconId = LinimalResourceIds.drawable(WALLET_AGENT_ICON_NAME)
         val accessibilityLabelId = LinimalResourceIds.string(WALLET_AGENT_ACCESSIBILITY_LABEL_NAME)
-        if (compose == null || iconId == null || accessibilityLabelId == null) {
+        if (iconId == null || accessibilityLabelId == null) {
             recordWalletHeaderUnapplied(0, "AgentIWalletResourceNotFound")
             return@execute
         }

@@ -25,7 +25,7 @@ class HomeTrendingPatchTest {
     fun `only the five argument module renderer of the payload is accepted`() {
         assertTrue(
             isMatomeModuleRendererSignature(
-                renderer("Ljava/lang/String;", MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "I"),
+                renderer("Ljava/lang/String;", MATOME_PAYLOAD, SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 MATOME_PAYLOAD,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -34,7 +34,7 @@ class HomeTrendingPatchTest {
         // 同じ形の別 module（Carousel など）は view data の型が違うため対象にしません。
         assertFalse(
             isMatomeModuleRendererSignature(
-                renderer("Ljava/lang/String;", "Lexample/home/Carousel;", "Lsg2/h;", "Lj3/r;", "I"),
+                renderer("Ljava/lang/String;", "Lexample/home/Carousel;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 MATOME_PAYLOAD,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -43,7 +43,7 @@ class HomeTrendingPatchTest {
         // 話題枠の compose body は 5 引数版だけです。引数の数や並びが違うものは対象にしません。
         assertFalse(
             isMatomeModuleRendererSignature(
-                renderer(MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "I"),
+                renderer(MATOME_PAYLOAD, SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 MATOME_PAYLOAD,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -51,7 +51,7 @@ class HomeTrendingPatchTest {
         )
         assertFalse(
             isMatomeModuleRendererSignature(
-                renderer("Ljava/lang/String;", MATOME_PAYLOAD, MATOME_PAYLOAD, "Lj3/r;", "I"),
+                renderer("Ljava/lang/String;", MATOME_PAYLOAD, MATOME_PAYLOAD, SAMPLE_COMPOSE.composer, "I"),
                 MATOME_PAYLOAD,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -59,7 +59,7 @@ class HomeTrendingPatchTest {
         )
         assertFalse(
             isMatomeModuleRendererSignature(
-                renderer("Ljava/lang/String;", MATOME_PAYLOAD, "Lsg2/h;", "Lj3/r;", "J"),
+                renderer("Ljava/lang/String;", MATOME_PAYLOAD, SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "J"),
                 MATOME_PAYLOAD,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -183,13 +183,13 @@ class HomeTrendingPatchTest {
         skipToGroupEndCount: Int = 1,
         endRestartGroupCount: Int = 1,
     ): List<Instruction> = buildList {
-        add(composerCall("A", listOf("I", "Z"), "Z"))
+        add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z"))
         add(ImmutableInstruction11x(Opcode.MOVE_RESULT, shouldExecuteRegister))
         add(ImmutableInstruction21t(Opcode.IF_EQZ, shouldExecuteRegister, 3))
         add(ImmutableInstruction10x(Opcode.NOP))
-        repeat(shouldExecuteCount - 1) { add(composerCall("A", listOf("I", "Z"), "Z")) }
-        repeat(skipToGroupEndCount) { add(composerCall("l", emptyList(), "V")) }
-        repeat(endRestartGroupCount) { add(composerCall("Z", emptyList(), "Lj3/p3;")) }
+        repeat(shouldExecuteCount - 1) { add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z")) }
+        repeat(skipToGroupEndCount) { add(composerCall(SAMPLE_COMPOSE.skipToGroupEndMethod, emptyList(), "V")) }
+        repeat(endRestartGroupCount) { add(composerCall(SAMPLE_COMPOSE.endRestartGroupMethod, emptyList(), SAMPLE_COMPOSE.endRestartGroupResult)) }
     }
 
     private fun composerCall(
@@ -200,6 +200,6 @@ class HomeTrendingPatchTest {
         Opcode.INVOKE_VIRTUAL,
         1,
         6, 0, 0, 0, 0,
-        ImmutableMethodReference("Lj3/d1;", name, parameters, returnType),
+        ImmutableMethodReference(SAMPLE_COMPOSE.composerImpl, name, parameters, returnType),
     )
 }

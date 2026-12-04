@@ -24,7 +24,7 @@ class HomeFeedPostCardsPatchTest {
         val payload = "Lexample/home/Post;"
         assertTrue(
             isModuleRendererSignature(
-                signatureMethod("Ljava/lang/String;", payload, "Lsg2/h;", "Lj3/r;", "I"),
+                signatureMethod("Ljava/lang/String;", payload, SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 payload,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -33,7 +33,7 @@ class HomeFeedPostCardsPatchTest {
         // 同じ形の別 module は view data の型が違うため対象にしません。
         assertFalse(
             isModuleRendererSignature(
-                signatureMethod("Ljava/lang/String;", "Lexample/home/Other;", "Lsg2/h;", "Lj3/r;", "I"),
+                signatureMethod("Ljava/lang/String;", "Lexample/home/Other;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 payload,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -41,7 +41,7 @@ class HomeFeedPostCardsPatchTest {
         )
         assertFalse(
             isModuleRendererSignature(
-                signatureMethod(payload, "Lsg2/h;", "Lj3/r;", "I"),
+                signatureMethod(payload, SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
                 payload,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -49,7 +49,7 @@ class HomeFeedPostCardsPatchTest {
         )
         assertFalse(
             isModuleRendererSignature(
-                signatureMethod("Ljava/lang/String;", payload, "Lexample/home/Other;", "Lj3/r;", "I"),
+                signatureMethod("Ljava/lang/String;", payload, "Lexample/home/Other;", SAMPLE_COMPOSE.composer, "I"),
                 payload,
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
@@ -146,12 +146,12 @@ class HomeFeedPostCardsPatchTest {
         shouldExecuteRegister: Int,
         skipToGroupEndCount: Int = 1,
     ): List<Instruction> = buildList {
-        add(composerCall("A", listOf("I", "Z"), "Z"))
+        add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z"))
         add(ImmutableInstruction11x(Opcode.MOVE_RESULT, shouldExecuteRegister))
         add(ImmutableInstruction21t(Opcode.IF_EQZ, shouldExecuteRegister, 3))
         add(ImmutableInstruction10x(Opcode.NOP))
-        repeat(skipToGroupEndCount) { add(composerCall("l", emptyList(), "V")) }
-        add(composerCall("Z", emptyList(), "Lj3/p3;"))
+        repeat(skipToGroupEndCount) { add(composerCall(SAMPLE_COMPOSE.skipToGroupEndMethod, emptyList(), "V")) }
+        add(composerCall(SAMPLE_COMPOSE.endRestartGroupMethod, emptyList(), SAMPLE_COMPOSE.endRestartGroupResult))
     }
 
     private fun composerCall(
@@ -162,6 +162,6 @@ class HomeFeedPostCardsPatchTest {
         Opcode.INVOKE_VIRTUAL,
         1,
         6, 0, 0, 0, 0,
-        ImmutableMethodReference("Lj3/d1;", name, parameters, returnType),
+        ImmutableMethodReference(SAMPLE_COMPOSE.composerImpl, name, parameters, returnType),
     )
 }

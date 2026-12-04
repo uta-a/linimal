@@ -46,6 +46,18 @@ class PreviewScrollPatchTest {
             this[3] = ImmutableInstruction12x(Opcode.MOVE, 9, 10)
         }
         assertEquals(PreviewScrollInjection(3, 10), previewScrollInjection(code))
+        // コピー元が違うレジスタや、move 後に上書きされる形は拒否します。
+        val wrongSource = body().apply {
+            this[2] = ImmutableInstruction11x(Opcode.MOVE_RESULT, 10)
+            this[3] = ImmutableInstruction12x(Opcode.MOVE, 9, 11)
+        }
+        assertNull(previewScrollInjection(wrongSource))
+        val overwrittenAfterMove = body().apply {
+            this[2] = ImmutableInstruction11x(Opcode.MOVE_RESULT, 10)
+            this[3] = ImmutableInstruction12x(Opcode.MOVE, 9, 10)
+            add(4, ImmutableInstruction11x(Opcode.MOVE_RESULT, 9))
+        }
+        assertNull(previewScrollInjection(overwrittenAfterMove))
     }
 
     @Test

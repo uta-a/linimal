@@ -107,7 +107,7 @@ val chatPlusMenuPatch = bytecodePatch(
             calendarIconId == null ||
             giftIconId == null
         ) {
-            recordUnappliedFeatureStatus(chatMenuPatchIds, 3, 0, "ChatPlusMenuResourceNotFound")
+            recordUnappliedFeatureStatus(chatMenuPatchIds, 1, 0, "ChatPlusMenuResourceNotFound")
             return@execute
         }
 

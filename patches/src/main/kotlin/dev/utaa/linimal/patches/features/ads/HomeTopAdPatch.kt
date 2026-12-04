@@ -32,6 +32,7 @@ import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.recordUnsafeFeatureStatus
 import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.hasDebugMetadata
+import dev.utaa.linimal.patches.util.exceptionHandlerAddresses
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 
 private const val PERFORMANCE_AD_MODEL = "Lb13/b;"
@@ -461,7 +462,9 @@ private fun performanceAdListEmissionGate(match: Match, viewDataType: String): H
         emitReference.returnType != "Ljava/lang/Object;" ||
         emit.registerCount != 3 ||
         emit.registerC != collectorRead.registerA ||
-        emit.registerD != listResult.registerA
+        emit.registerD != listResult.registerA ||
+        implementation.tryBlocks.isNotEmpty() ||
+        isDivertedInjectionIndex(instructions, singletonListIndex + 2, exceptionHandlerAddresses(implementation))
     ) {
         return null
     }

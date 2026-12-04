@@ -90,9 +90,13 @@ val lineAiEntryPatch = bytecodePatch(
         val instructions = method.implementation?.instructions?.toList().orEmpty()
         val first = instructions.firstOrNull() as? ReferenceInstruction
         val firstReference = first?.reference as? MethodReference
+        val nextOpcode = instructions.getOrNull(1)?.opcode
         val hasNullCheck = first?.opcode == Opcode.INVOKE_VIRTUAL &&
             firstReference?.definingClass == "Ljava/lang/Object;" &&
-            firstReference.name == "getClass"
+            firstReference.name == "getClass" &&
+            nextOpcode != Opcode.MOVE_RESULT_OBJECT &&
+            nextOpcode != Opcode.MOVE_RESULT &&
+            nextOpcode != Opcode.MOVE_RESULT_WIDE
         val insertionIndex = if (hasNullCheck) 1 else 0
         val firstSuperCall = matches.single().instructionMatches[3].instruction as? ReferenceInstruction
         val superReference = firstSuperCall?.reference as? MethodReference

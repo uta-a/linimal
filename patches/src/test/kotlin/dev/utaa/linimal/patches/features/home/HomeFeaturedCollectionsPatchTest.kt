@@ -46,7 +46,7 @@ class HomeFeaturedCollectionsPatchTest {
     fun `only the module renderer parameter order is accepted`() {
         assertTrue(
             isFeaturedCollectionsRendererSignature(
-                renderer(listOf("Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;", "I")),
+                renderer(listOf("Lexample/home/ViewData;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I")),
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -54,21 +54,21 @@ class HomeFeaturedCollectionsPatchTest {
         // 投稿カード module のように view data の前に module id を取るものは対象外です。
         assertFalse(
             isFeaturedCollectionsRendererSignature(
-                renderer(listOf("Ljava/lang/String;", "Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;", "I")),
+                renderer(listOf("Ljava/lang/String;", "Lexample/home/ViewData;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I")),
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isFeaturedCollectionsRendererSignature(
-                renderer(listOf("Z", "Lsg2/h;", "Lj3/r;", "I")),
+                renderer(listOf("Z", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I")),
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
             ),
         )
         assertFalse(
             isFeaturedCollectionsRendererSignature(
-                renderer(listOf("Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;")),
+                renderer(listOf("Lexample/home/ViewData;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer)),
                 SAMPLE_FEED_MODULE_STATE,
                 SAMPLE_COMPOSE.composer,
             ),
@@ -78,7 +78,7 @@ class HomeFeaturedCollectionsPatchTest {
     @Test
     fun `only grid state types built by the renderer are counted`() {
         val method = renderer(
-            parameters = listOf("Lexample/home/ViewData;", "Lsg2/h;", "Lj3/r;", "I"),
+            parameters = listOf("Lexample/home/ViewData;", SAMPLE_FEED_MODULE_STATE, SAMPLE_COMPOSE.composer, "I"),
             instructions = listOf(
                 newInstance("Lexample/grid/GridState;"),
                 newInstance("Lexample/grid/CardState;"),
@@ -194,12 +194,12 @@ class HomeFeaturedCollectionsPatchTest {
         shouldExecuteRegister: Int,
         skipToGroupEndCount: Int = 1,
     ): List<Instruction> = buildList {
-        add(composerCall("A", listOf("I", "Z"), "Z"))
+        add(composerCall(SAMPLE_COMPOSE.shouldExecuteMethod, listOf("I", "Z"), "Z"))
         add(ImmutableInstruction11x(Opcode.MOVE_RESULT, shouldExecuteRegister))
         add(ImmutableInstruction21t(Opcode.IF_EQZ, shouldExecuteRegister, 3))
         add(ImmutableInstruction10x(Opcode.NOP))
-        repeat(skipToGroupEndCount) { add(composerCall("l", emptyList(), "V")) }
-        add(composerCall("Z", emptyList(), "Lj3/p3;"))
+        repeat(skipToGroupEndCount) { add(composerCall(SAMPLE_COMPOSE.skipToGroupEndMethod, emptyList(), "V")) }
+        add(composerCall(SAMPLE_COMPOSE.endRestartGroupMethod, emptyList(), SAMPLE_COMPOSE.endRestartGroupResult))
     }
 
     private fun composerCall(
@@ -210,6 +210,6 @@ class HomeFeaturedCollectionsPatchTest {
         Opcode.INVOKE_VIRTUAL,
         1,
         6, 0, 0, 0, 0,
-        ImmutableMethodReference("Lj3/d1;", name, parameters, returnType),
+        ImmutableMethodReference(SAMPLE_COMPOSE.composerImpl, name, parameters, returnType),
     )
 }

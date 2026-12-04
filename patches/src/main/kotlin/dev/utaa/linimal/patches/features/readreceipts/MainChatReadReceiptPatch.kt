@@ -106,9 +106,7 @@ private val markAsReadButtonFingerprint = Fingerprint(
     name = "invokeSuspend",
     returnType = OBJECT,
     parameters = listOf(OBJECT),
-    custom = { method, classDef ->
-        classDef.annotations.any(::isMarkAsReadButtonMetadata) && manualButtonShape(method) != null
-    },
+    custom = { _, classDef -> classDef.annotations.any(::isMarkAsReadButtonMetadata) },
 )
 
 /** Rx Single を作る supplier factory。constructor -> Rx Single -> cached scheduler chain を必須にします。 */
@@ -124,7 +122,7 @@ private val cachedThreadSchedulerFingerprint = Fingerprint(
     strings = listOf("RxCachedThreadScheduler"),
 )
 
-private data class OutboundGateShape(
+internal data class OutboundGateShape(
     val insertionIndex: Int,
     val thisRegister: Int,
     val chatIdRegister: Int,
@@ -329,34 +327,35 @@ val readReceiptManualCallerPatch = bytecodePatch(
     execute {
         val buttons = markAsReadButtonFingerprint.matchAllOrNull().orEmpty()
         val factories = supplierFactoryFingerprint.matchAllOrNull().orEmpty()
-        if (buttons.size != 1 || factories.size != 1) {
-            if (buttons.size == 1) {
-                // supplier chain が一意でなければ、caller anchor だけを適用済みとしない。
-                recordUnsafeFeatureStatus(
-                    listOf(PatchId.READ_RECEIPTS_MAIN_CHAT_MANUAL_CALLER),
-                    expectedTargetCount = 1,
-                    actualTargetCount = 1,
-                    reason = "ReadReceiptManualCallerDependencyMismatch",
-                )
-            } else {
-                recordFeatureStatus(
-                    listOf(PatchId.READ_RECEIPTS_MAIN_CHAT_MANUAL_CALLER),
-                    expectedTargetCount = 1,
-                    actualTargetCount = buttons.size,
-                    reason = "ReadReceiptManualCallerNotUnique",
-                )
-            }
+        if (buttons.isEmpty()) {
+            recordFeatureStatus(
+                listOf(PatchId.READ_RECEIPTS_MAIN_CHAT_MANUAL_CALLER),
+                expectedTargetCount = 1,
+                actualTargetCount = 0,
+                reason = "ReadReceiptManualCallerNotUnique",
+            )
             return@execute
         }
 
-        val button = buttons.single()
-        val shape = manualButtonShape(button.originalMethod)
-        if (shape == null) {
+        val shapedButtons = buttons.mapNotNull { candidate ->
+            manualButtonShape(candidate.originalMethod)?.let { candidate to it }
+        }
+        val (button, shape) = shapedButtons.singleOrNull() ?: run {
+            recordUnsafeFeatureStatus(
+                listOf(PatchId.READ_RECEIPTS_MAIN_CHAT_MANUAL_CALLER),
+                expectedTargetCount = 1,
+                actualTargetCount = shapedButtons.size.coerceAtLeast(1),
+                reason = "ReadReceiptManualCallerInstructionShapeMismatch",
+            )
+            return@execute
+        }
+        if (factories.size != 1) {
+            // supplier chain が一意でなければ、caller anchor だけを適用済みとしない。
             recordUnsafeFeatureStatus(
                 listOf(PatchId.READ_RECEIPTS_MAIN_CHAT_MANUAL_CALLER),
                 expectedTargetCount = 1,
                 actualTargetCount = 1,
-                reason = "ReadReceiptManualCallerInstructionShapeMismatch",
+                reason = "ReadReceiptManualCallerDependencyMismatch",
             )
             return@execute
         }
@@ -674,7 +673,8 @@ private fun hasOutboundTail(
  * fail-open で元の flow へ戻る `:originalQueue` で同じ iget-object を読み直し、続く monitor-enter が
  * 元どおり queue を掴めるようにします。
  */
-private fun injectOutboundGate(method: MutableMethod, shape: OutboundGateShape) {
+/** outbound gate へ注入する smali 命令列を生成します。 */
+internal fun buildOutboundGateSmali(shape: OutboundGateShape): String {
     val queueField = fieldSmali(shape.queueField)
     // 初期化 method 名は固定せず、元の flow が monitor-enter 直後に呼ぶ命令から導いたものを使います。
     val queueInit = methodSmali(shape.queueInit)
@@ -684,34 +684,38 @@ private fun injectOutboundGate(method: MutableMethod, shape: OutboundGateShape) 
     val self = shape.thisRegister
     val chatId = shape.chatIdRegister
     val queue = shape.queueRegister
+    return """
+        invoke-static { v$chatId }, $SHOULD_SUPPRESS
+        move-result v$queue
+        if-eqz v$queue, :originalQueue
+        iget-object v$queue, v$self, $queueField
+        monitor-enter v$queue
+        invoke-virtual { v$queue }, $queueInit
+        iget-object v0, v$queue, $queueMapField
+        invoke-virtual { v0, v$chatId }, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+        move-result-object v0
+        iget-object v0, v$queue, $queueStoreField
+        iget-object v0, v0, $storePreferencesField
+        invoke-interface { v0 }, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor;
+        move-result-object v0
+        invoke-interface { v0, v$chatId }, Landroid/content/SharedPreferences${'$'}Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences${'$'}Editor;
+        move-result-object v0
+        invoke-interface { v0 }, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
+        monitor-exit v$queue
+        return-void
+        :clearFailure
+        move-exception v0
+        monitor-exit v$queue
+        goto :originalQueue
+        :originalQueue
+        iget-object v$queue, v$self, $queueField
+    """.trimIndent()
+}
+
+private fun injectOutboundGate(method: MutableMethod, shape: OutboundGateShape) {
     method.addInstructionsWithLabels(
         shape.insertionIndex,
-        """
-            invoke-static { v$chatId }, $SHOULD_SUPPRESS
-            move-result v$queue
-            if-eqz v$queue, :originalQueue
-            iget-object v$queue, v$self, $queueField
-            monitor-enter v$queue
-            invoke-virtual { v$queue }, $queueInit
-            iget-object v0, v$queue, $queueMapField
-            invoke-virtual { v0, v$chatId }, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
-            move-result-object v0
-            iget-object v0, v$queue, $queueStoreField
-            iget-object v0, v0, $storePreferencesField
-            invoke-interface { v0 }, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor;
-            move-result-object v0
-            invoke-interface { v0, v$chatId }, Landroid/content/SharedPreferences${'$'}Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences${'$'}Editor;
-            move-result-object v0
-            invoke-interface { v0 }, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
-            monitor-exit v$queue
-            return-void
-            :clearFailure
-            move-exception v0
-            monitor-exit v$queue
-            goto :originalQueue
-            :originalQueue
-            iget-object v$queue, v$self, $queueField
-        """.trimIndent(),
+        buildOutboundGateSmali(shape),
     )
 
     // suppress branch の queue clear 自体が異常なら monitor を解放して、元の queue/RPC flow へ fail-open。

@@ -20,11 +20,11 @@ import dev.utaa.linimal.patches.status.PatchStatusRecord
 import dev.utaa.linimal.patches.status.patchStatusCollector
 import dev.utaa.linimal.patches.status.unsafeFeatureStatus
 import dev.utaa.linimal.patches.util.BOOLEAN
-import dev.utaa.linimal.patches.util.ComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.ComposeCoreRuntimeTypes
 import dev.utaa.linimal.patches.util.VOID
 import dev.utaa.linimal.patches.util.isDivertedInjectionIndex
 import dev.utaa.linimal.patches.util.composeSkipReachesGroupEnd
-import dev.utaa.linimal.patches.util.resolveComposeRuntimeTypes
+import dev.utaa.linimal.patches.util.resolveComposeCoreRuntimeTypes
 
 private const val HOME_FEED_POST_CARD_HOOK =
     "Ldev/utaa/linimal/extension/features/HomeFeedPostCardHooks;->shouldSuppress()Z"
@@ -54,7 +54,7 @@ internal const val HOME_FEED_POST_CARDS_TARGET_COUNT = 3
 private fun moduleRendererFingerprint(
     payloadType: String,
     feedModuleState: String,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ) = Fingerprint(
     returnType = VOID,
     custom = { method, _ -> isModuleRendererSignature(method, payloadType, feedModuleState, compose.composer) },
@@ -106,7 +106,7 @@ val homeFeedPostCardsPatch = bytecodePatch(
     dependsOn(agentIChatListSearchPatch)
 
     execute {
-        val compose = resolveComposeRuntimeTypes()
+        val compose = resolveComposeCoreRuntimeTypes()
         val feedModuleState = compose?.let { resolveHomeFeedModuleState(it) }
         if (compose == null || feedModuleState == null) {
             patchStatusCollector.record(
@@ -127,15 +127,24 @@ val homeFeedPostCardsPatch = bytecodePatch(
         val marketingSinglePayloadType = resolvePayloadType(HOME_FEED_MARKETING_SINGLE_MARKER)
 
         // 26.16.0 では Post / UnitSingle / BigVisual の 3 Payload が各 1 renderer を持ちます。
-        // 26.19.2 では BigVisual が MarketingSingle に置き換わり、MarketingSingle と Post の両方が
-        // GcsHomeFeedPost を引数に取る 2 つの独立した module renderer を持ちます（合計 3 renderer）。
+        // 26.19.2 では BigVisual が MarketingSingle に置き換わり、MarketingSingle の唯一のフィールドが
+        // GcsHomeFeedPost を保持し、GcsHomeFeedPost を引数に取る 2 つの独立した module renderer を持ちます（合計 3 renderer）。
         val usesMarketingSingle = bigVisualPayloadType == null && marketingSinglePayloadType != null
         val requiredPayloads = listOf(
             postPayloadType,
             unitSinglePayloadType,
             if (usesMarketingSingle) marketingSinglePayloadType else bigVisualPayloadType,
         )
-        if (requiredPayloads.any { it == null }) {
+        val marketingWrapperMatchesPost = !usesMarketingSingle || run {
+            val wrappedType = classDefByOrNull(marketingSinglePayloadType)
+                ?.instanceFields
+                ?.singleOrNull()
+                ?.type
+                ?: return@run false
+            wrappedType == postPayloadType ||
+                classDefByOrNull(wrappedType)?.instanceFields?.any { it.type == postPayloadType } == true
+        }
+        if (requiredPayloads.any { it == null } || !marketingWrapperMatchesPost) {
             patchStatusCollector.record(
                 homeFeedPostCardsUnappliedRecord(
                     requiredPayloads.count { it != null },
@@ -167,12 +176,23 @@ val homeFeedPostCardsPatch = bytecodePatch(
             (!usesMarketingSingle && extraRenderers.size != 1) ||
             allRenderers.distinctBy { "${it.originalClassDef.type}->${it.originalMethod.name}" }.size != HOME_FEED_POST_CARDS_TARGET_COUNT
         ) {
-            patchStatusCollector.record(
-                homeFeedPostCardsUnappliedRecord(
-                    allRenderers.size.coerceAtMost(HOME_FEED_POST_CARDS_TARGET_COUNT - 1),
-                    "HomeFeedPostRendererNotUnique",
-                ),
-            )
+            if (allRenderers.size > HOME_FEED_POST_CARDS_TARGET_COUNT) {
+                patchStatusCollector.record(
+                    unsafeFeatureStatus(
+                        patchId = PatchId.HOME_FEED_POST_CARDS,
+                        expectedTargetCount = HOME_FEED_POST_CARDS_TARGET_COUNT,
+                        actualTargetCount = allRenderers.size,
+                        reason = "HomeFeedPostRendererNotUnique",
+                    ),
+                )
+            } else {
+                patchStatusCollector.record(
+                    homeFeedPostCardsUnappliedRecord(
+                        allRenderers.size.coerceAtMost(HOME_FEED_POST_CARDS_TARGET_COUNT - 1),
+                        "HomeFeedPostRendererNotUnique",
+                    ),
+                )
+            }
             return@execute
         }
 
@@ -253,7 +273,7 @@ internal data class HomeFeedPostModuleGate(
     val shouldExecuteRegister: Int,
 )
 
-private fun homeFeedPostModuleGate(method: Method, compose: ComposeRuntimeTypes): HomeFeedPostModuleGate? {
+private fun homeFeedPostModuleGate(method: Method, compose: ComposeCoreRuntimeTypes): HomeFeedPostModuleGate? {
     val implementation = method.implementation ?: return null
     return homeFeedPostModuleGateShape(
         instructions = implementation.instructions.toList(),
@@ -272,7 +292,7 @@ private fun homeFeedPostModuleGate(method: Method, compose: ComposeRuntimeTypes)
 internal fun homeFeedPostModuleGateShape(
     instructions: List<Instruction>,
     hasTryBlocks: Boolean,
-    compose: ComposeRuntimeTypes,
+    compose: ComposeCoreRuntimeTypes,
 ): HomeFeedPostModuleGate? {
     if (hasTryBlocks) {
         return null
