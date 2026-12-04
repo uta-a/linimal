@@ -15,8 +15,11 @@ base APK、`split_config.arm64_v8a.apk`、および 2 種の density split（`xx
 
 preflight の成功は入力同一性と元署名を確認するだけであり、変更後アプリの成立を意味しません。arm64 実機で同一鍵による再署名・install・起動を確認し、少なくともログイン、session restore、送受信、通知、deep link、音声/ビデオ通話、native library load、process death と再起動を公式版と比較します。
 
-- 静的・ビルド検証（2026-12-04 完了）: preflight 成功、全 88 パッチ ID の `assets/linimal/patch-status.json` が `OK`（`expectedTargetCount == actualTargetCount`）、出力 APK の全 15 DEX ファイルが `dexdump -f` および `d8 --min-api 30` 検証を通過。
-- 実機検証: 未実施（arm64 実機での動作確認がリリース前ゲート）。
+- 静的・ビルド検証（2026-12-04 完了）: preflight 成功、全 88 パッチ ID の `assets/linimal/patch-status.json` が `OK`（`expectedTargetCount == actualTargetCount`）、出力 APK の全 15 DEX ファイルが `dexdump -f` および `d8 --min-api 30` 検証を通過、さらに全 15 DEX 約 640 万参照の静的アクセス可視性走査で違反 0 件を確認。
+- 実機検証（2026-12-04〜12-05、`CPH2797` / Android 16 SDK 36 / arm64-v8a）:
+  - 既存 LINE `26.16.0` から同一署名でデータ保持の上書きインストールに成功。
+  - `cmd package compile -f -m verify jp.naver.line.android` 成功（LINE / Linimal 関連の Verifier エラー 0 件）。
+  - コールドスタート（`MainActivity` まで 966 ms）・セッション維持・トーク長押しプレビューメニュー（初回に検出した `kotlin.jvm.internal.f.receiver` の `IllegalAccessError` を `getBoundReceiver()` 経由へ修正後）を含む実機動作を確認済み。
 
 署名または integrity 検査が主要機能を妨げた場合、go/no-go とします。別 versionCode、`version = null`、armeabi-v7a のみの入力、将来版は v1 で拒否します。
 
