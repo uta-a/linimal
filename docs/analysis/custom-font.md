@@ -1,6 +1,30 @@
 # フォントの解析
 
-## 対象
+## LINE 26.19.2 での再確認と設定入口
+
+公式のフォント設定と Linimal のファイル選択は別の画面です。26.19.2 では選択状態の管理が `SelectedFontRepository` から `FontConfigurationRepository` に変わりましたが、`res/font/premium_font.xml` と Compose の要求はともに `-1` です。`PremiumFontProvider.query` は要求値をそのまま `_id` に使い、400 と 700 の 2 行を返します。既存の適用経路は変更していません。
+
+`FontSettingFragment.onCreateView(LayoutInflater, ViewGroup, Bundle)` は `IS_RESTARTED_KEY` と `ENTRY_TYPE_KEY` を読み、末尾で `ComposeView.setContent` の受け手を `View` として返します。`FontSettingsEntryPatch` は一意なこの形と分岐先を確認して、返す直前のレジスタだけを `(View)View` の hook に通します。`FontSettingsEntryHooks` は親のない生成直後の View を縦に並べるレイアウトに入れ、下端に「カスタムフォント」を追加します。公式の一覧やプレビューに重ねません。
+
+- 入口は `linimal.font-settings-entry`（既定 ON）として独立させました。入口の一致に失敗しても `linimal.custom-font` の必須 3 パッチや従来の「Linimal → 外観」は影響を受けません。適用スイッチが OFF でも入口から取り込めます。
+- 入口から開いた外観画面は、戻る操作で公式の画面に直接戻ります。取り込んだ書体は見本だけに使い、取り込み中や起動停止ガードが働いているときには読み込みません。
+- 「再起動して反映」は設定値の変更だけでなく、適用中のファイルの入れ替えでも表示します。中継画面は起動先を確認してから `Messenger` で依頼元に応答し、依頼元の Binder の終了通知を受けて LINE を開きます。中継できなかった場合に設定画面を先に閉じたり、保存済みの PID を使って別のプロセスを終了したりしません。
+
+### 加入案内を非表示にする範囲
+
+「広告 → フォントの Premium 案内を非表示」（既定 OFF）では、次の 3 パッチがすべて OK の場合だけ表示を変えます。
+
+- `font-premium-promotion`：`SlimBannerState` の表示フラグを読み出した直後、文言が `line_fontsettings_banner_exclusivefontforlyp` または `line_fontsettings_banner_exclusivefontforlinep` のときだけ、Compose の元の非表示経路に進みます。モデルには書き戻しません。
+- `font-premium-dialog`：公式の「適用」で加入を求められた後の案内を短い通知に置き換えます。`dismissOverlay()V` と、2 種のプランに対応するタイトル・説明の 4 リソース、オーバーレイのコンストラクタで対象を絞ります。通知の依頼に失敗した場合は通常のダイアログへ戻ります。
+- `font-premium-cms`：`FontSettingViewModel` が一覧を作った後、`PremiumFontConfiguration` の `isPremiumFontCmsPopupEnabled` を読む 1 か所で、公式の配信ポップアップ非表示経路に進みます。`FONT_SETTING_ENTER` 向けの配信枠全体が対象で、配信本文では判定しません。「設定画面に移動」は期限通知とも共通のため、ボタンの文言は使いません。
+
+一覧での見本表示、新着バッジ、容量・期限の通知、契約とフォント配信の判定はそのままです。加入案内を隠しても、使えるフォントは増えません。
+
+### 再起動後に起動画面が閉じる条件
+
+CPH2797 の `SplashActivity.onCreate` は `FLAG_ACTIVITY_BROUGHT_TO_FRONT` が付いていると `finish()` します。背景に既存タスクがある場合は `NEW_TASK | CLEAR_TASK` だけでは起動画面がすぐ閉じ、直前のアプリに戻る現象を再現しました。中継先の準備完了後、依頼元の現在のタスク ID と起点のパッケージ名を照合して、該当する自分のタスクだけを `AppTask.finishAndRemoveTask()` で閉じます。照合できない場合は `finishAffinity()` に留めます。プロセスの終了通知を受けてから `MULTIPLE_TASK` を加えて起動します。`finishAffinity()` だけでは、再起動のたびに空の履歴が増えることも実機で確認しました。
+
+## 初回解析の対象
 
 - LINE 26.16.0
 - versionCode 261600106
