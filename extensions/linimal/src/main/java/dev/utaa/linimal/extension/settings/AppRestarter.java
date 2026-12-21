@@ -78,14 +78,20 @@ final class AppRestarter {
             long deadline = SystemClock.elapsedRealtime() + RestartHandoff.TIMEOUT_MS;
             WeakReference<Activity> source = new WeakReference<>(activity);
             Handler handler = new Handler(Looper.getMainLooper(), message -> {
-                if (message.getTarget() == pending
-                        && RestartHandoff.accepts(message.what, message.sendingUid, Process.myUid(),
-                                SystemClock.elapsedRealtime(), deadline)) {
+                if (message.getTarget() != pending) {
+                    return true;
+                }
+                int reply = RestartHandoff.validatedReply(message.what, message.sendingUid, Process.myUid(),
+                        SystemClock.elapsedRealtime(), deadline);
+                Activity current = source.get();
+                if (current == null || current.isDestroyed() || current.isFinishing()) {
+                    return true;
+                }
+                if (reply == RestartHandoff.FAILED) {
+                    pending = null;
+                    showManualRestart(current);
+                } else if (reply == RestartHandoff.READY) {
                     // 中継先の準備ができるまでは、元の画面と履歴を残します。
-                    Activity current = source.get();
-                    if (current == null || current.isDestroyed() || current.isFinishing()) {
-                        return true;
-                    }
                     try {
                         finishSourceTask(current);
                     } catch (RuntimeException exception) {

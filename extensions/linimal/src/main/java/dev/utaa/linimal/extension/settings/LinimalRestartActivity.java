@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.Process;
 import android.os.RemoteException;
 import android.widget.Toast;
 
@@ -26,11 +27,25 @@ public final class LinimalRestartActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         try {
+            source = getIntent().getParcelableExtra(EXTRA_REQUEST);
+            if (source == null || !RestartHandoff.PROCESS.equals(Application.getProcessName())) {
+                finish();
+                return;
+            }
+            if (getApplication().getClass() != Application.class) {
+                // 分離に失敗した場合は、LINE のバックグラウンド処理が走る前に中継プロセスだけを終了します。
+                try {
+                    source.send(Message.obtain(null, RestartHandoff.FAILED));
+                } finally {
+                    finish();
+                    Process.killProcess(Process.myPid());
+                }
+                return;
+            }
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
             target = launch == null ? null : launch.getComponent();
-            source = getIntent().getParcelableExtra(EXTRA_REQUEST);
-            if (target == null || !getPackageName().equals(target.getPackageName()) || source == null
-                    || !(getPackageName() + ":linimal_restart").equals(Application.getProcessName())) {
+            if (target == null || !getPackageName().equals(target.getPackageName())) {
+                source.send(Message.obtain(null, RestartHandoff.FAILED));
                 finish();
                 return;
             }

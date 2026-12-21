@@ -24,6 +24,18 @@
 
 CPH2797 の `SplashActivity.onCreate` は `FLAG_ACTIVITY_BROUGHT_TO_FRONT` が付いていると `finish()` します。背景に既存タスクがある場合は `NEW_TASK | CLEAR_TASK` だけでは起動画面がすぐ閉じ、直前のアプリに戻る現象を再現しました。中継先の準備完了後、依頼元の現在のタスク ID と起点のパッケージ名を照合して、該当する自分のタスクだけを `AppTask.finishAndRemoveTask()` で閉じます。照合できない場合は `finishAffinity()` に留めます。プロセスの終了通知を受けてから `MULTIPLE_TASK` を加えて起動します。`finishAffinity()` だけでは、再起動のたびに空の履歴が増えることも実機で確認しました。
 
+### 再起動中のアプリアイコンの初期化（#40）
+
+26.19.2 では、公式のフォント変更と Linimal の中継画面はどちらも `getLaunchIntentForPackage` で起動先を取得します。違いは、Linimal が再起動のためだけに別プロセスで Activity を開いて閉じる点です。
+
+- `SubscribeApplicationForegroundStatusTask`（`th8.x`）の対象プロセス一覧は空で、`LineInitializationTask.a` はこれを全プロセス対象として扱います。登録先の `vt0.e.onApplicationForegroundEvent` は `BACKGROUND` で `rj5.e.d()` を呼びます。
+- `rk5.q$b` は利用条件（`rk5.q.c()`、プロフィールの地域など）を満たさない場合や対象アイコンの期限が切れた場合、`bl5.b.r()` で `BASIC_DEFAULT` に戻します。`bl5.b.a()` は `PackageManager` で各アイコンの有効状態を変更するため、影響はプロセス内に留まりません。中継側の判定が実際に失敗したかは実機未確認です。
+- `LinimalBootstrapPatch` は `CoreComponentFactory.instantiateApplication` の先頭で、`jp.naver.line.android:linimal_restart` に対して `LineApplication` を生成する場合だけ標準の `android.app.Application` を指定します。中継側では LINE の監視処理を登録せず、メイン・`:remote`・`:transcoding` の初期化や公式の利用条件、アイコンの設定値は変更しません。起動先とタスクの扱いも従来どおりです。
+
+Android 17 の一時エミュレーター（未ログイン）では、中継からの `READY` とメイン側の `LineApplication` を確認しました。`basic_1` を有効にして中継画面のタイムアウトを待つ試験では、修正前後ともアイコンは変わらず、報告の現象は再現していません。別の試験で依頼元の Binder 終了を模擬すると、中継画面は `basic_1` を起動しました。その後、未ログイン時は公式の `SplashActivity.x4` の `NOT_LOGGED_IN` 分岐で既定に戻り、LINE が再起動します。この処理は変更していません。
+
+ログイン済みの CPH2797 では、取り込み済みのフォントを OFF → ON → OFF と切り替え、再起動を 2 回行いました。書体が変わり、起動先と公式の設定画面の選択は黒いベーシックアイコン（`basic_1`）のままでした。詳しくは[実機検証結果](../testing/baseline-matrix.md)を参照してください。ファイル交換時や他のアイコンでの動作は未確認です。
+
 ## 初回解析の対象
 
 - LINE 26.16.0

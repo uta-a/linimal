@@ -86,11 +86,13 @@ public final class TutorialFlowTest {
         List<String> installed = Arrays.asList(LinimalFeature.AMOLED_THEME.getFeatureId(),
                 LinimalFeature.KEEP_UNSENT_MESSAGES.getFeatureId());
         UpdateNotes latest = UpdateNotes.since("0.18.0");
-        assertEquals(2, latest.items.size());
+        assertEquals(3, latest.items.size());
         assertEquals("送信取消時の案内を非表示", latest.items.get(0).title);
         assertTrue(latest.items.get(0).description.contains("取消履歴"));
         assertEquals("フォントのプレビュー", latest.items.get(1).title);
         assertTrue(latest.items.get(1).description.contains("取り込んだフォント"));
+        assertEquals("アプリアイコンの維持", latest.items.get(2).title);
+        assertTrue(latest.items.get(2).description.contains("カスタムフォント"));
         List<String> entryOnly = Collections.singletonList(LinimalFeature.FONT_SETTINGS_ENTRY.getFeatureId());
         assertEquals(1, latest.newFeatures(entryOnly).size());
         assertEquals(LinimalFeature.FONT_SETTINGS_ENTRY, latest.newFeatures(entryOnly).get(0).getFeature());
@@ -107,11 +109,11 @@ public final class TutorialFlowTest {
             assertEquals(previous, 1, notes.newFeatures(promotionOnly).size());
         }
         UpdateNotes skipped = UpdateNotes.since("0.17.0");
-        assertEquals(4, skipped.items.size());
-        assertEquals(latest.items, skipped.items.subList(0, 2));
-        assertEquals("トーク内のカメラ", skipped.items.get(2).title);
-        assertTrue(skipped.items.get(2).description.contains("AMOLED"));
-        assertEquals("更新時のご案内", skipped.items.get(3).title);
+        assertEquals(5, skipped.items.size());
+        assertEquals(latest.items, skipped.items.subList(0, latest.items.size()));
+        assertEquals("トーク内のカメラ", skipped.items.get(3).title);
+        assertTrue(skipped.items.get(3).description.contains("AMOLED"));
+        assertEquals("更新時のご案内", skipped.items.get(4).title);
         assertTrue(skipped.newFeatures(installed).isEmpty());
         for (String previous : Arrays.asList("0.17.0-camera.1", "0.17.0-camera.2", "0.17.0-dev")) {
             assertEquals(previous, skipped.items, UpdateNotes.since(previous).items);
@@ -119,7 +121,7 @@ public final class TutorialFlowTest {
 
         // チュートリアル導入前の既存ユーザー。設定済みの別機能や未適用の機能は並べません。
         UpdateNotes legacy = UpdateNotes.since(null);
-        assertEquals(4, legacy.items.size());
+        assertEquals(5, legacy.items.size());
         assertEquals(1, legacy.newFeatures(installed).size());
         assertEquals(1, UpdateNotes.since("0.16.0").newFeatures(installed).size());
         assertEquals(LinimalFeature.KEEP_UNSENT_MESSAGES, legacy.newFeatures(installed).get(0).getFeature());
